@@ -29,6 +29,9 @@ func TestTypeScriptCompiler(t *testing.T) {
 		result.ParseDiagnostics == 0 || !result.Truncated || len(result.Endpoints) != 3 {
 		t.Fatalf("unexpected AST result: %+v", result)
 	}
+	if len(result.Issues) == 0 || result.Issues[0].File != "broken.ts" || result.Issues[0].Code == 0 || result.Issues[0].Line != 1 {
+		t.Fatalf("missing parse issue location: %+v", result.Issues)
+	}
 	for _, endpoint := range result.Endpoints {
 		if endpoint.Path == "/products" && (endpoint.Method != "PATCH" || len(endpoint.Parameters) != 3) {
 			t.Fatalf("incorrect fetch metadata: %+v", endpoint)

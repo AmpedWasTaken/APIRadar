@@ -16,6 +16,7 @@ import (
 
 const maxFile = 2 << 20
 const maxFiles = 10000
+const maxSourceBytes = 128 << 20
 
 type Result struct {
 	Endpoints        []inventory.Endpoint `json:"endpoints"`
@@ -24,6 +25,8 @@ type Result struct {
 	Truncated        bool                 `json:"truncated"`
 	ScriptParser     string               `json:"script_parser"`
 	ParseDiagnostics int                  `json:"parse_diagnostics"`
+	Issues           []ParseIssue         `json:"parse_issues,omitempty"`
+	BytesRead        int                  `json:"bytes_read"`
 }
 
 // Analyze reads explicitly supplied local source files without executing code.
@@ -72,6 +75,7 @@ func AnalyzeWithCompiler(root, compiler string) (Result, error) {
 		}
 		if !info.Mode().IsRegular() || info.Size() > maxFile {
 			result.Skipped++
+			result.Truncated = true
 			return nil
 		}
 		f, err := os.Open(file)
@@ -87,6 +91,11 @@ func AnalyzeWithCompiler(root, compiler string) (Result, error) {
 			result.Skipped++
 			return nil
 		}
+		if result.BytesRead+len(data) > maxSourceBytes {
+			result.Truncated = true
+			return filepath.SkipAll
+		}
+		result.BytesRead += len(data)
 		rel, err := filepath.Rel(root, file)
 		if err != nil {
 			return err
@@ -98,6 +107,7 @@ func AnalyzeWithCompiler(root, compiler string) (Result, error) {
 			tree, err := parser.ParseFile(set, file, data, parser.SkipObjectResolution)
 			if err != nil {
 				result.Skipped++
+				result.Truncated = true
 				return nil
 			}
 			entries = routes(set, tree, rel)
@@ -127,7 +137,8 @@ func AnalyzeWithCompiler(root, compiler string) (Result, error) {
 		if err != nil {
 			return result, err
 		}
-		for _, file := range parsed {
+		for i, file := range parsed {
+			result.Issues = appendIssues(result.Issues, scripts[i].File, file.Issues)
 			result.ParseDiagnostics += file.Diagnostics
 			if file.Diagnostics > 0 {
 				result.Skipped++

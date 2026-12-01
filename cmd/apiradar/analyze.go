@@ -59,6 +59,9 @@ func analyzeCommand(args []string, out, stderr io.Writer) error {
 	fmt.Fprintf(out, "\n  %d entries | %d files analyzed | %d skipped\n",
 		len(result.Endpoints), result.Files, result.Skipped)
 	fmt.Fprintf(out, "  Script parser: %s | %d parse diagnostics\n", result.ScriptParser, result.ParseDiagnostics)
+	for _, issue := range result.Issues {
+		fmt.Fprintf(out, "  Parse issue: %q:%d:%d (TS%d)\n", issue.File, issue.Line, issue.Column, issue.Code)
+	}
 	if result.Truncated {
 		fmt.Fprintln(out, "  Coverage limited")
 	}

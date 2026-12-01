@@ -238,7 +238,13 @@ const checker = program.getTypeChecker();
 function analyze(file) {
   const tree = file.tree;
   const diagnostics = (tree.parseDiagnostics || []).length;
-  if (diagnostics) return {diagnostics, endpoints: []};
+  if (diagnostics) {
+    const issues = tree.parseDiagnostics.slice(0, 100).map(d => {
+      const pos = tree.getLineAndCharacterOfPosition(d.start ?? 0);
+      return {code: d.code, line: pos.line + 1, column: pos.character + 1};
+    });
+    return {diagnostics, issues, endpoints: []};
+  }
   const endpoints = [];
   const stack = [tree];
   let visited = 0;

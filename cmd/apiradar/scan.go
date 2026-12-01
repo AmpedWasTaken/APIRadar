@@ -107,6 +107,11 @@ func scanCommand(args []string, out, stderr io.Writer) error {
 	}
 	if result.AST.Enabled {
 		fmt.Fprintf(out, "  AST: %d scripts analyzed | %d skipped | %d parse diagnostics\n", result.AST.Analyzed, result.AST.Skipped, result.AST.Diagnostics)
+		if *details {
+			for _, issue := range result.AST.Issues {
+				fmt.Fprintf(out, "  Parse issue: %q:%d:%d (TS%d)\n", issue.File, issue.Line, issue.Column, issue.Code)
+			}
+		}
 		if result.AST.Failed {
 			fmt.Fprintln(out, "  AST analysis could not finish; existing crawl evidence retained")
 		}

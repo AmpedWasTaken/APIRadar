@@ -31,6 +31,7 @@ type scriptOutput struct {
 	Diagnostics int                  `json:"diagnostics"`
 	Endpoints   []inventory.Endpoint `json:"endpoints"`
 	Truncated   bool                 `json:"truncated"`
+	Issues      []ParseIssue         `json:"issues,omitempty"`
 }
 
 type boundedBuffer struct {

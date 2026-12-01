@@ -21,3 +21,7 @@ Analyze supplied Go source offline with the standard Go AST parser. The initial 
 ## Configure once
 
 Set `APIRADAR_TS_COMPILER` to the absolute path of a trusted TypeScript compiler outside the project being analyzed. `apiradar doctor` checks the configuration; `--ts-compiler` overrides the environment setting. APIRadar never auto-loads a project's dependencies or installs software.
+
+## Coverage and diagnostics
+
+Syntax errors report the file, line, column and numeric TypeScript diagnostic code without printing source snippets. Reports retain up to 100 issue locations. Local analysis also caps total source bytes at 128 MiB and marks skipped oversized or invalid files as incomplete coverage.

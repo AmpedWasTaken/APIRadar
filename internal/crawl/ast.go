@@ -11,11 +11,12 @@ const maxASTFiles = 128
 const maxASTBytes = 16 << 20
 
 type ASTCoverage struct {
-	Enabled     bool `json:"enabled"`
-	Analyzed    int  `json:"analyzed"`
-	Skipped     int  `json:"skipped"`
-	Diagnostics int  `json:"diagnostics"`
-	Failed      bool `json:"failed"`
+	Enabled     bool                `json:"enabled"`
+	Analyzed    int                 `json:"analyzed"`
+	Skipped     int                 `json:"skipped"`
+	Diagnostics int                 `json:"diagnostics"`
+	Failed      bool                `json:"failed"`
+	Issues      []source.ParseIssue `json:"parse_issues,omitempty"`
 }
 
 func scriptMediaType(kind string) bool {
@@ -37,7 +38,14 @@ func (r *Result) runAST(ctx context.Context, compiler string, scripts []source.S
 		r.Truncated = true
 		return
 	}
-	for _, result := range results {
+	for i, result := range results {
+		for _, issue := range result.Issues {
+			if len(r.AST.Issues) >= 100 {
+				break
+			}
+			issue.File = scripts[i].File
+			r.AST.Issues = append(r.AST.Issues, issue)
+		}
 		r.AST.Diagnostics += result.Diagnostics
 		if result.Diagnostics > 0 {
 			r.AST.Skipped++
