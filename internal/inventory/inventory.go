@@ -7,30 +7,30 @@ import (
 )
 
 type Parameter struct {
-	Name                 string       `json:"name"`
-	In                   string       `json:"in"`
-	Type                 string       `json:"type,omitempty"`
+	Name     string `json:"name"`
+	In       string `json:"in"`
+	Type     string `json:"type,omitempty"`
 	Required bool   `json:"required,omitempty"`
-	Source               string       `json:"source"`
+	Source   string `json:"source"`
 }
 
 type Endpoint struct {
-	Origin               string       `json:"origin,omitempty"`
-	Method               string       `json:"method"`
-	Path                 string       `json:"path"`
-	Evidence             []string     `json:"evidence"`
-	EvidenceClass        string       `json:"evidence_class"`
-	Sources              []string     `json:"sources,omitempty"`
-	Parameters           []Parameter  `json:"parameters"`
-	TemplateCandidates   []string     `json:"template_candidates,omitempty"`
-	ResponseFields       []Parameter  `json:"response_fields,omitempty"`
-	DeclaredStatusCodes  []int        `json:"declared_status_codes,omitempty"`
-	StatusCodes          []int        `json:"status_codes,omitempty"`
-	MediaTypes           []string     `json:"media_types,omitempty"`
-	RequestMediaTypes    []string     `json:"request_media_types,omitempty"`
-	AuthIndicators       []string     `json:"auth_indicators,omitempty"`
-	RouteCategories      []string     `json:"route_categories,omitempty"`
-	RouteProfile         RouteProfile `json:"route_profile"`
+	Origin              string       `json:"origin,omitempty"`
+	Method              string       `json:"method"`
+	Path                string       `json:"path"`
+	Evidence            []string     `json:"evidence"`
+	EvidenceClass       string       `json:"evidence_class"`
+	Sources             []string     `json:"sources,omitempty"`
+	Parameters          []Parameter  `json:"parameters"`
+	TemplateCandidates  []string     `json:"template_candidates,omitempty"`
+	ResponseFields      []Parameter  `json:"response_fields,omitempty"`
+	DeclaredStatusCodes []int        `json:"declared_status_codes,omitempty"`
+	StatusCodes         []int        `json:"status_codes,omitempty"`
+	MediaTypes          []string     `json:"media_types,omitempty"`
+	RequestMediaTypes   []string     `json:"request_media_types,omitempty"`
+	AuthIndicators      []string     `json:"auth_indicators,omitempty"`
+	RouteCategories     []string     `json:"route_categories,omitempty"`
+	RouteProfile        RouteProfile `json:"route_profile"`
 }
 
 type entry struct {

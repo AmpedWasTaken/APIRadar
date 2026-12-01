@@ -89,7 +89,7 @@ Analyze supplied Go source offline with the standard Go AST parser. The initial 
 
 ## Route categories
 
-Collected paths are classified compositionally using protocol and version segments, singular/plural resource aliases, numeric or UUID identifiers, named placeholders and action labels. Nested resources form ordered families, such as `products > comments`, while the original method, origin and path remain unchanged. The `route_profile` object exposes categories, versions, resources, actions, segment shape and family. These labels describe collected evidence, do not prove behavior, and never generate new request targets.
+Collected paths are classified compositionally using protocol and version segments, singular/plural resource aliases, numeric or UUID identifiers, named placeholders and action labels. Nested resources form ordered families, such as `products > comments`, while the original method, origin and path remain unchanged. The `route_profile` object exposes categories, versions, resources, actions, segment shape and family. These labels describe collected evidence, do not prove behavior, and never generate new request targets. Use `apiradar inspect --file inventory.json --family "products > comments"` to filter an exact resource family; `stats` includes family counts.
 
 ## Saved inventories
 

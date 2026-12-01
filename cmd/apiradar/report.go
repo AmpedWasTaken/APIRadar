@@ -28,6 +28,7 @@ func reportCommand(command string, args []string, out, stderr io.Writer) error {
 	path := flags.String("path", "", "Exact endpoint path")
 	method := flags.String("method", "", "HTTP method")
 	class := flags.String("evidence", "", "Filter by observed, declared, inferred or unknown")
+	family := flags.String("family", "", "Filter by exact route family")
 	category := flags.String("category", "", "Filter by route category")
 	asJSON := flags.Bool("json", false, "Write JSON to stdout")
 	if err := flags.Parse(args); err != nil {
@@ -40,7 +41,7 @@ func reportCommand(command string, args []string, out, stderr io.Writer) error {
 		return errors.New("unexpected arguments")
 	}
 	if command == "diff" {
-		if *before == "" || *after == "" || *file != "" || *path != "" || *method != "" || *class != "" || *category != "" {
+		if *before == "" || *after == "" || *file != "" || *path != "" || *method != "" || *class != "" || *category != "" || *family != "" {
 			return errors.New("use diff --before <file> --after <file>")
 		}
 		a, err := loadReport(*before)
@@ -92,6 +93,9 @@ func reportCommand(command string, args []string, out, stderr io.Writer) error {
 			continue
 		}
 		if *category != "" && !slices.Contains(e.RouteCategories, *category) {
+			continue
+		}
+		if *family != "" && e.RouteProfile.Family != *family {
 			continue
 		}
 		filtered = append(filtered, e)

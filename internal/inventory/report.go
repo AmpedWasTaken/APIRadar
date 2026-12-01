@@ -15,6 +15,7 @@ type Summary struct {
 	Methods        map[string]int `json:"methods"`
 	Evidence       map[string]int `json:"evidence"`
 	Classes        map[string]int `json:"evidence_classes"`
+	Families       map[string]int `json:"route_families"`
 }
 
 func ParseReport(data []byte) ([]Endpoint, error) {
@@ -38,13 +39,16 @@ func ParseReport(data []byte) ([]Endpoint, error) {
 }
 
 func Stats(entries []Endpoint) Summary {
-	s := Summary{Entries: len(entries), Methods: map[string]int{}, Evidence: map[string]int{}, Classes: map[string]int{}}
+	s := Summary{Entries: len(entries), Methods: map[string]int{}, Evidence: map[string]int{}, Classes: map[string]int{}, Families: map[string]int{}}
 	origins := map[string]bool{}
 	for _, e := range entries {
 		if e.Origin != "" {
 			origins[e.Origin] = true
 		}
 		s.Methods[e.Method]++
+		if family := DescribePath(e.Path).Family; family != "" {
+			s.Families[family]++
+		}
 		s.Classes[ClassifyEvidence(e.Evidence)]++
 		for _, evidence := range e.Evidence {
 			s.Evidence[evidence]++
