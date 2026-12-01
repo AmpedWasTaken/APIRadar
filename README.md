@@ -1,5 +1,10 @@
-<h1 align="center">(*) APIRADAR</h1>
-<p align="center">API Reconnaissance &amp; Discovery</p>
+<p align="center">
+  <img src="assets/header.svg" alt="APIRadar" width="100%">
+</p>
+
+<p align="center">
+  <a href="https://github.com/AmpedWasTaken/APIRadar/actions/workflows/ci.yml"><img src="https://github.com/AmpedWasTaken/APIRadar/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+</p>
 
 APIRadar builds an evidence-backed API inventory for authorized security assessments.
 
