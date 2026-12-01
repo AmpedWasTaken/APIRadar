@@ -1,0 +1,54 @@
+package crawl
+
+import (
+	"context"
+
+	"github.com/AmpedWasTaken/APIRadar/internal/inventory"
+	"github.com/AmpedWasTaken/APIRadar/internal/source"
+)
+
+const maxASTFiles = 128
+const maxASTBytes = 16 << 20
+
+type ASTCoverage struct {
+	Enabled     bool `json:"enabled"`
+	Analyzed    int  `json:"analyzed"`
+	Skipped     int  `json:"skipped"`
+	Diagnostics int  `json:"diagnostics"`
+	Failed      bool `json:"failed"`
+}
+
+func scriptMediaType(kind string) bool {
+	switch kind {
+	case "application/javascript", "text/javascript", "application/ecmascript", "text/ecmascript":
+		return true
+	default:
+		return false
+	}
+}
+
+// The parser receives only resources already downloaded by the crawler.
+// Runtime origin is not known for source references, so keep it unspecified.
+func (r *Result) runAST(ctx context.Context, compiler string, scripts []source.ScriptInput, dst *inventory.Inventory) {
+	results, err := source.AnalyzeScriptBatch(ctx, compiler, scripts)
+	if err != nil {
+		r.AST.Failed = true
+		r.AST.Skipped += len(scripts)
+		r.Truncated = true
+		return
+	}
+	for _, result := range results {
+		r.AST.Diagnostics += result.Diagnostics
+		if result.Diagnostics > 0 {
+			r.AST.Skipped++
+			r.Truncated = true
+			continue
+		}
+		r.AST.Analyzed++
+		r.Truncated = r.Truncated || result.Truncated
+		for _, endpoint := range result.Endpoints {
+			endpoint.Origin = ""
+			dst.Add(endpoint)
+		}
+	}
+}

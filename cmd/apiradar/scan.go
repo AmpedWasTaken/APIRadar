@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/AmpedWasTaken/APIRadar/internal/crawl"
+	"github.com/AmpedWasTaken/APIRadar/internal/source"
 )
 
 func scanCommand(args []string, out, stderr io.Writer) error {
@@ -26,6 +27,7 @@ func scanCommand(args []string, out, stderr io.Writer) error {
 	workers := flags.Int("workers", 4, "Concurrent requests (1-8)")
 	pages := flags.Int("max-pages", 100, "Maximum requests (1-500)")
 	depth := flags.Int("depth", 3, "Link depth (0-5)")
+	compiler := flags.String("ts-compiler", "", "Trusted TypeScript compiler path (or APIRADAR_TS_COMPILER)")
 	proxy := flags.String("proxy", "", "Fixed HTTP(S) inspection proxy")
 	asJSON := flags.Bool("json", false, "Write JSON to stdout")
 	save := flags.String("out", "", "Save JSON inventory to a new file")
@@ -55,6 +57,11 @@ func scanCommand(args []string, out, stderr io.Writer) error {
 		return errors.New("choose --json for stdout or --out for a file")
 	}
 
+	selected, err := source.CompilerPath(*compiler)
+	if err != nil {
+		return err
+	}
+
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
@@ -76,6 +83,7 @@ func scanCommand(args []string, out, stderr io.Writer) error {
 		MaxDepth:   *depth,
 		Proxy:      *proxy,
 		Progress:   progress,
+		Compiler:   selected,
 	})
 	if err != nil {
 		return err
@@ -96,6 +104,12 @@ func scanCommand(args []string, out, stderr io.Writer) error {
 		len(result.Endpoints), result.Requests, result.Resources, result.Errors)
 	if len(result.Endpoints) == 0 {
 		fmt.Fprintln(out, "  No API entries collected. This does not mean the application has no API.")
+	}
+	if result.AST.Enabled {
+		fmt.Fprintf(out, "  AST: %d scripts analyzed | %d skipped | %d parse diagnostics\n", result.AST.Analyzed, result.AST.Skipped, result.AST.Diagnostics)
+		if result.AST.Failed {
+			fmt.Fprintln(out, "  AST analysis could not finish; existing crawl evidence retained")
+		}
 	}
 	if result.Truncated {
 		fmt.Fprintln(out, "  Coverage limited")

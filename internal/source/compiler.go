@@ -46,6 +46,15 @@ func (b *boundedBuffer) Write(p []byte) (int, error) {
 }
 
 func analyzeScripts(compiler string, inputs []scriptInput) ([]scriptOutput, error) {
+	return AnalyzeScriptBatch(context.Background(), compiler, inputs)
+}
+
+// ScriptInput and ScriptOutput describe source text supplied by an authorized caller.
+type ScriptInput = scriptInput
+type ScriptOutput = scriptOutput
+
+// AnalyzeScriptBatch performs bounded, offline analysis of supplied script text.
+func AnalyzeScriptBatch(parent context.Context, compiler string, inputs []ScriptInput) ([]ScriptOutput, error) {
 	if !filepath.IsAbs(compiler) {
 		return nil, errors.New("provide an absolute path to a trusted TypeScript compiler JS file")
 	}
@@ -53,11 +62,21 @@ func analyzeScripts(compiler string, inputs []scriptInput) ([]scriptOutput, erro
 	if err != nil || !info.Mode().IsRegular() {
 		return nil, errors.New("TypeScript compiler file unavailable")
 	}
+	if len(inputs) > maxCompilerFiles {
+		return nil, errors.New("AST input exceeds file limit")
+	}
+	total := 0
+	for _, input := range inputs {
+		total += len(input.Source)
+		if total > maxCompilerBytes || len(input.Source) > maxFile {
+			return nil, errors.New("AST input exceeds source limit")
+		}
+	}
 	data, err := json.Marshal(inputs)
 	if err != nil {
 		return nil, err
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+	ctx, cancel := context.WithTimeout(parent, 90*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "node", "--max-old-space-size=384", "-e", compilerScript, "--", compiler)
 	cmd.Stdin = bytes.NewReader(data)

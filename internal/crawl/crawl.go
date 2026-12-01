@@ -13,6 +13,7 @@ import (
 
 	"github.com/AmpedWasTaken/APIRadar/internal/importer"
 	"github.com/AmpedWasTaken/APIRadar/internal/inventory"
+	"github.com/AmpedWasTaken/APIRadar/internal/source"
 )
 
 type Config struct {
@@ -23,6 +24,7 @@ type Config struct {
 	MaxDepth   int
 	Proxy      string
 	Progress   func(Progress)
+	Compiler   string
 }
 
 type Result struct {
@@ -33,6 +35,7 @@ type Result struct {
 	StopReason string               `json:"stop_reason,omitempty"`
 	Resources  int                  `json:"resources_analyzed"`
 	Coverage   Coverage             `json:"coverage"`
+	AST        ASTCoverage          `json:"ast"`
 }
 
 type task struct {
@@ -48,6 +51,7 @@ type page struct {
 	analyzed   bool
 	status     int
 	oversized  bool
+	script     *source.ScriptInput
 }
 
 const maxBody = 2 << 20
@@ -77,6 +81,9 @@ func Scan(ctx context.Context, c Config) (Result, error) {
 	defer transport.CloseIdleConnections()
 	client := &http.Client{Transport: transport, Timeout: 8 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	dst := inventory.New()
+	var scripts []source.ScriptInput
+	var scriptBytes int
+	out.AST.Enabled = c.Compiler != ""
 	seen := map[string]bool{root.String(): true}
 	queue := []task{{root, 0}}
 	for len(queue) > 0 {
@@ -95,11 +102,20 @@ func Scan(ctx context.Context, c Config) (Result, error) {
 		var wg sync.WaitGroup
 		for i, t := range batch {
 			wg.Add(1)
-			go func(i int, t task) { defer wg.Done(); pages[i] = fetch(ctx, client, root, t.u) }(i, t)
+			go func(i int, t task) { defer wg.Done(); pages[i] = fetch(ctx, client, root, t.u, c.Compiler != "") }(i, t)
 		}
 		wg.Wait()
 		out.Requests += n
 		for i, p := range pages {
+			if p.script != nil {
+				if len(scripts) >= maxASTFiles || scriptBytes+len(p.script.Source) > maxASTBytes {
+					out.AST.Skipped++
+					out.Truncated = true
+				} else {
+					scripts = append(scripts, *p.script)
+					scriptBytes += len(p.script.Source)
+				}
+			}
 			if p.status != 0 {
 				out.Coverage.StatusCodes[p.status]++
 			}
@@ -164,6 +180,9 @@ func Scan(ctx context.Context, c Config) (Result, error) {
 	if out.Errors > 0 {
 		out.Truncated = true
 	}
+	if len(scripts) > 0 {
+		out.runAST(ctx, c.Compiler, scripts, dst)
+	}
 	out.Endpoints = inventory.LinkTemplates(dst.Endpoints())
 	return out, nil
 }
@@ -187,7 +206,7 @@ func sameOrigin(a, b *url.URL) bool {
 }
 func origin(u *url.URL) string { return u.Scheme + "://" + u.Host }
 
-func fetch(ctx context.Context, client *http.Client, root, u *url.URL) page {
+func fetch(ctx context.Context, client *http.Client, root, u *url.URL, collectScript bool) page {
 	var p page
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
 	if err != nil {
@@ -245,6 +264,9 @@ func fetch(ctx context.Context, client *http.Client, root, u *url.URL) page {
 		return p
 	}
 	p.analyzed = true
+	if collectScript && scriptMediaType(kind) {
+		p.script = &source.ScriptInput{File: u.EscapedPath(), Source: string(data)}
+	}
 	found, links, limited := analyzeResource(root, u, kind, data)
 	p.endpoints = append(p.endpoints, found...)
 	p.links = append(p.links, links...)
