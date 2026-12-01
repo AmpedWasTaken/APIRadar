@@ -90,6 +90,16 @@ apiradar export --file inventory.json --format openapi --origin https://example.
 
 Export one exact origin at a time. Unknown methods and unsupported path patterns are excluded, not guessed. The draft includes recorded/declared status codes and path placeholders; original field and evidence records are retained in the `x-apiradar-record` extension. Request and response contracts are not asserted from partial samples. Review the document before using it as an API contract.
 
+## Performance checks
+
+```sh
+go test ./...
+go test -bench BenchmarkInventoryMerge -benchmem ./internal/inventory
+go test -fuzz FuzzJSONFields -fuzztime 15s ./internal/importer
+```
+
+Inventory field merges use indexed exact evidence records. JSON structure analysis deduplicates fields and caps depth, visited nodes and emitted records. Very large or deeply nested inputs may yield incomplete metadata; these limits are not a guarantee of exhaustive coverage.
+
 ## Roadmap
 
 - Improve HTML and JavaScript parsing and coverage.

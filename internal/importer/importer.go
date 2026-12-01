@@ -4,7 +4,9 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/url"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -83,11 +85,10 @@ func HAR(data []byte, dst *inventory.Inventory) error {
 			add(p.Name, "body", "")
 		}
 		if strings.Contains(strings.ToLower(r.PostData.MimeType), "json") {
-			var value any
-			d := json.NewDecoder(strings.NewReader(r.PostData.Text))
-			d.UseNumber()
-			if d.Decode(&value) == nil {
-				fields(value, "", 0, func(n, t string) { add(n, "body", t) })
+			if value, ok := decodeJSON(r.PostData.Text); ok {
+				for _, field := range collectFields(value, "body", "har") {
+					e.Parameters = append(e.Parameters, field)
+				}
 			}
 		}
 		if entry.Response.Status >= 100 && entry.Response.Status <= 599 {
@@ -108,13 +109,8 @@ func HAR(data []byte, dst *inventory.Inventory) error {
 			} else if c.Encoding != "" {
 				body = ""
 			}
-			var value any
-			d := json.NewDecoder(strings.NewReader(body))
-			d.UseNumber()
-			if d.Decode(&value) == nil {
-				fields(value, "", 0, func(n, t string) {
-					e.ResponseFields = append(e.ResponseFields, inventory.Parameter{Name: n, In: "response", Type: t, Source: "har"})
-				})
+			if value, ok := decodeJSON(body); ok {
+				e.ResponseFields = collectFields(value, "response", "har")
 			}
 		}
 		dst.Add(e)
@@ -122,38 +118,84 @@ func HAR(data []byte, dst *inventory.Inventory) error {
 	return nil
 }
 
-func fields(value any, path string, depth int, add func(string, string)) {
-	if depth > 16 {
-		return
+const maxFieldRecords = 10000
+const maxFieldVisits = 100000
+
+func decodeJSON(data string) (any, bool) {
+	var value any
+	d := json.NewDecoder(strings.NewReader(data))
+	d.UseNumber()
+	if d.Decode(&value) != nil {
+		return nil, false
 	}
-	kind := ""
-	switch v := value.(type) {
-	case map[string]any:
-		kind = "object"
-		for k, child := range v {
-			next := k
-			if path != "" {
-				next = path + "." + k
+	var extra any
+	if d.Decode(&extra) != io.EOF {
+		return nil, false
+	}
+	return value, true
+}
+
+// Bound work as well as output, and retain deterministic distinct field records.
+func collectFields(value any, location, source string) []inventory.Parameter {
+	result := []inventory.Parameter{}
+	seen := map[inventory.Parameter]struct{}{}
+	visits := 0
+	var walk func(any, string, int)
+	walk = func(value any, path string, depth int) {
+		if depth > 16 || visits >= maxFieldVisits || len(result) >= maxFieldRecords {
+			return
+		}
+		visits++
+		kind := ""
+		switch value.(type) {
+		case map[string]any:
+			kind = "object"
+		case []any:
+			kind = "array"
+		case string:
+			kind = "string"
+		case json.Number:
+			kind = "number"
+		case bool:
+			kind = "boolean"
+		case nil:
+			kind = "null"
+		}
+		if path != "" && kind != "" {
+			field := inventory.Parameter{Name: path, In: location, Type: kind, Source: source}
+			if _, exists := seen[field]; !exists {
+				seen[field] = struct{}{}
+				result = append(result, field)
 			}
-			fields(child, next, depth+1, add)
 		}
-	case []any:
-		kind = "array"
-		for _, child := range v {
-			fields(child, path+"[]", depth+1, add)
+		switch v := value.(type) {
+		case map[string]any:
+			keys := make([]string, 0, len(v))
+			for key := range v {
+				keys = append(keys, key)
+			}
+			sort.Strings(keys)
+			for _, key := range keys {
+				if visits >= maxFieldVisits || len(result) >= maxFieldRecords {
+					break
+				}
+				next := key
+				if path != "" {
+					next = path + "." + key
+				}
+				walk(v[key], next, depth+1)
+			}
+		case []any:
+			for _, child := range v {
+				if visits >= maxFieldVisits || len(result) >= maxFieldRecords {
+					break
+				}
+				walk(child, path+"[]", depth+1)
+			}
 		}
-	case string:
-		kind = "string"
-	case json.Number:
-		kind = "number"
-	case bool:
-		kind = "boolean"
-	case nil:
-		kind = "null"
 	}
-	if path != "" && kind != "" {
-		add(path, kind)
-	}
+	walk(value, "", 0)
+	return result
 }
 
 func method(s string) bool {
@@ -332,7 +374,13 @@ func schemaFields(s schema, path, location string, depth int, d document, out *[
 	for _, child := range s.AllOf {
 		schemaFields(child, path, location, depth+1, d, out)
 	}
-	for name, child := range s.Properties {
+	names := make([]string, 0, len(s.Properties))
+	for name := range s.Properties {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	for _, name := range names {
+		child := s.Properties[name]
 		if len(*out) >= 10000 {
 			return
 		}
@@ -357,17 +405,9 @@ func schemaFields(s schema, path, location string, depth int, d document, out *[
 
 // JSONFields returns structural field names and types, never field values.
 func JSONFields(data []byte) []inventory.Parameter {
-	var value any
-	d := json.NewDecoder(strings.NewReader(string(data)))
-	d.UseNumber()
-	if d.Decode(&value) != nil {
+	value, ok := decodeJSON(string(data))
+	if !ok {
 		return nil
 	}
-	var result []inventory.Parameter
-	fields(value, "", 0, func(n, t string) {
-		if len(result) < 10000 {
-			result = append(result, inventory.Parameter{Name: n, In: "response", Type: t, Source: "http"})
-		}
-	})
-	return result
+	return collectFields(value, "response", "http")
 }
