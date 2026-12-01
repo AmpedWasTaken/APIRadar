@@ -57,7 +57,7 @@ func printHelp(out io.Writer) {
   Commands
     scan       Discover API references from an authorized URL
     import     Read HAR captures or OpenAPI documents
-    analyze    Inspect local Go route declarations
+    analyze    Inspect local Go, JavaScript and TypeScript files
     inspect    Inspect a saved API inventory
     stats      Summarize a saved inventory
     diff       Compare saved inventories

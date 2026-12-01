@@ -83,6 +83,8 @@ Use `--path /api/items` to filter to an exact path. `--json` exports the full st
 apiradar analyze --dir ./my-go-app --json > source.json
 ```
 
+Analyze supplied application source offline. JavaScript and TypeScript files are scanned for literal relative-path fetch and axios method calls; query parameter names and source lines are recorded. Script results are heuristic references, not verified requests. Dynamic URLs, template literals, alias resolution and full JavaScript grammar are not supported.
+
 Analyze supplied Go source offline with the standard Go AST parser. The initial analyzer recognizes literal net/http package-level Handle and HandleFunc declarations, including explicit Go 1.22 method patterns and path variables. It records file and line evidence, skips test files and dependency directories, and does not execute application code. Receiver-based routers, dynamic expressions, host-qualified patterns and framework-specific routing are not yet supported; results are static declarations, not runtime verification.
 
 ## Saved inventories

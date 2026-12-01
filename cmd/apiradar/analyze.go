@@ -12,7 +12,7 @@ import (
 func analyzeCommand(args []string, out, stderr io.Writer) error {
 	flags := flag.NewFlagSet("analyze", flag.ContinueOnError)
 	flags.SetOutput(stderr)
-	dir := flags.String("dir", "", "Local Go project directory")
+	dir := flags.String("dir", "", "Local application project directory")
 	asJSON := flags.Bool("json", false, "Write JSON to stdout")
 	if err := flags.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {

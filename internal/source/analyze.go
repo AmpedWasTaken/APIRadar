@@ -48,8 +48,7 @@ func Analyze(root string) (Result, error) {
 			}
 			return nil
 		}
-		if entry.Type()&os.ModeSymlink != 0 || !strings.HasSuffix(entry.Name(), ".go") ||
-			strings.HasSuffix(entry.Name(), "_test.go") {
+		if entry.Type()&os.ModeSymlink != 0 || !supportedSource(entry.Name()) {
 			return nil
 		}
 		if result.Files+result.Skipped >= maxFiles {
@@ -77,24 +76,42 @@ func Analyze(root string) (Result, error) {
 			result.Skipped++
 			return nil
 		}
-		set := token.NewFileSet()
-		tree, err := parser.ParseFile(set, file, data, parser.SkipObjectResolution)
-		if err != nil {
-			result.Skipped++
-			return nil
-		}
 		rel, err := filepath.Rel(root, file)
 		if err != nil {
 			return err
 		}
+		rel = filepath.ToSlash(rel)
+		var entries []inventory.Endpoint
+		if strings.EqualFold(filepath.Ext(file), ".go") {
+			set := token.NewFileSet()
+			tree, err := parser.ParseFile(set, file, data, parser.SkipObjectResolution)
+			if err != nil {
+				result.Skipped++
+				return nil
+			}
+			entries = routes(set, tree, rel)
+		} else {
+			entries = scriptReferences(data, rel)
+		}
 		result.Files++
-		for _, e := range routes(set, tree, filepath.ToSlash(rel)) {
+		for _, e := range entries {
 			dst.Add(e)
 		}
 		return nil
 	})
 	result.Endpoints = dst.Endpoints()
 	return result, err
+}
+
+func supportedSource(name string) bool {
+	switch strings.ToLower(filepath.Ext(name)) {
+	case ".go":
+		return !strings.HasSuffix(name, "_test.go")
+	case ".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx", ".mts", ".cts":
+		return true
+	default:
+		return false
+	}
 }
 
 func routes(set *token.FileSet, tree *ast.File, file string) []inventory.Endpoint {
