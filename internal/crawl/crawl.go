@@ -22,6 +22,7 @@ type Config struct {
 	MaxPages   int
 	MaxDepth   int
 	Proxy      string
+	Progress   func(Progress)
 }
 
 type Result struct {
@@ -31,6 +32,7 @@ type Result struct {
 	Truncated  bool                 `json:"truncated"`
 	StopReason string               `json:"stop_reason,omitempty"`
 	Resources  int                  `json:"resources_analyzed"`
+	Coverage   Coverage             `json:"coverage"`
 }
 
 type task struct {
@@ -44,12 +46,14 @@ type page struct {
 	truncated  bool
 	stopReason string
 	analyzed   bool
+	status     int
+	oversized  bool
 }
 
 const maxBody = 2 << 20
 
 func Scan(ctx context.Context, c Config) (Result, error) {
-	out := Result{Endpoints: []inventory.Endpoint{}}
+	out := Result{Endpoints: []inventory.Endpoint{}, Coverage: Coverage{StatusCodes: map[int]int{}}}
 	if !c.Authorized {
 		return out, fmt.Errorf("confirm authorization with --authorized")
 	}
@@ -78,6 +82,7 @@ func Scan(ctx context.Context, c Config) (Result, error) {
 	for len(queue) > 0 {
 		if ctx.Err() != nil {
 			out.Truncated = true
+			out.StopReason = contextReason(ctx)
 			break
 		}
 		n := c.Workers
@@ -95,6 +100,12 @@ func Scan(ctx context.Context, c Config) (Result, error) {
 		wg.Wait()
 		out.Requests += n
 		for i, p := range pages {
+			if p.status != 0 {
+				out.Coverage.StatusCodes[p.status]++
+			}
+			if p.oversized {
+				out.Coverage.Oversized++
+			}
 			if p.failed {
 				out.Errors++
 			}
@@ -113,15 +124,25 @@ func Scan(ctx context.Context, c Config) (Result, error) {
 			}
 			for _, u := range p.links {
 				if seen[u.String()] {
+					out.Coverage.Duplicates++
 					continue
 				}
-				if batch[i].depth >= c.MaxDepth || len(seen) >= c.MaxPages {
+				if batch[i].depth >= c.MaxDepth {
+					out.Coverage.DepthLimited++
+					out.Truncated = true
+					continue
+				}
+				if len(seen) >= c.MaxPages {
+					out.Coverage.BudgetLimited++
 					out.Truncated = true
 					continue
 				}
 				seen[u.String()] = true
 				queue = append(queue, task{u, batch[i].depth + 1})
 			}
+		}
+		if c.Progress != nil {
+			c.Progress(Progress{Requests: out.Requests, Resources: out.Resources, Entries: dst.Len(), Queued: len(queue), Errors: out.Errors})
 		}
 		if out.StopReason != "" {
 			break
@@ -134,6 +155,14 @@ func Scan(ctx context.Context, c Config) (Result, error) {
 			case <-time.After(200 * time.Millisecond):
 			}
 		}
+	}
+	if ctx.Err() != nil && out.StopReason == "" {
+		out.StopReason = contextReason(ctx)
+		out.Truncated = true
+	}
+	out.Coverage.Unvisited = len(queue)
+	if out.Errors > 0 {
+		out.Truncated = true
 	}
 	out.Endpoints = inventory.LinkTemplates(dst.Endpoints())
 	return out, nil
@@ -172,6 +201,7 @@ func fetch(ctx context.Context, client *http.Client, root, u *url.URL) page {
 		return p
 	}
 	defer resp.Body.Close()
+	p.status = resp.StatusCode
 	if resp.StatusCode == 429 {
 		p.failed = true
 		p.stopReason = "rate_limited"
@@ -192,6 +222,7 @@ func fetch(ctx context.Context, client *http.Client, root, u *url.URL) page {
 		return p
 	}
 	if len(data) > maxBody {
+		p.oversized = true
 		p.truncated = true
 		return p
 	}

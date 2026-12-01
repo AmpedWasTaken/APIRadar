@@ -25,6 +25,7 @@ func scanCommand(args []string, out, stderr io.Writer) error {
 	proxy := flags.String("proxy", "", "Fixed HTTP(S) inspection proxy")
 	asJSON := flags.Bool("json", false, "Write JSON to stdout")
 	details := flags.Bool("details", false, "Show fields and evidence")
+	quiet := flags.Bool("quiet", false, "Suppress live progress on stderr")
 
 	flags.Usage = func() {
 		fmt.Fprintln(stderr, "Usage: apiradar scan --url <url> --authorized [options]")
@@ -46,6 +47,14 @@ func scanCommand(args []string, out, stderr io.Writer) error {
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()
 
+	var progress func(crawl.Progress)
+	if !*quiet {
+		progress = func(p crawl.Progress) {
+			fmt.Fprintf(stderr, "  Scan  %d requests | %d resources | %d entries | %d queued | %d errors\n",
+				p.Requests, p.Resources, p.Entries, p.Queued, p.Errors)
+		}
+	}
+
 	result, err := crawl.Scan(ctx, crawl.Config{
 		URL:        *target,
 		Authorized: *authorized,
@@ -53,6 +62,7 @@ func scanCommand(args []string, out, stderr io.Writer) error {
 		MaxPages:   *pages,
 		MaxDepth:   *depth,
 		Proxy:      *proxy,
+		Progress:   progress,
 	})
 	if err != nil {
 		return err
@@ -68,6 +78,8 @@ func scanCommand(args []string, out, stderr io.Writer) error {
 		len(result.Endpoints), result.Requests, result.Resources, result.Errors)
 	if result.Truncated {
 		fmt.Fprintln(out, "  Coverage limited")
+		fmt.Fprintf(out, "  Limits: %d depth | %d budget | %d oversized | %d unvisited\n",
+			result.Coverage.DepthLimited, result.Coverage.BudgetLimited, result.Coverage.Oversized, result.Coverage.Unvisited)
 	}
 	if result.StopReason != "" {
 		fmt.Fprintf(out, "  Stopped: %s\n", result.StopReason)

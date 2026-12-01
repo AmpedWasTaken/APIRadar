@@ -17,6 +17,10 @@ apiradar scan --url https://example.test --authorized --details --json
 
 The scan follows same-origin HTML links, JavaScript imports, CSS imports and referenced static JSON/JS/CSS resources recursively. It recognizes JSON responses and reports API-looking literals as candidates with source paths and query parameter names. Dynamic code execution and unlinked server files are not covered. It only sends GET requests, does not follow redirects or query-bearing links, and does not probe candidate paths. Defaults: 4 workers, 100 requests, depth 3. Use `--workers`, `--max-pages`, and `--depth` to adjust the bounds. Only scan authorized environments; GET requests can still have side effects on improperly designed servers. A scan is not an exhaustive API inventory.
 
+## Scan progress
+
+Scan progress is written to stderr after each request batch, leaving stdout available for a clean JSON report. Use `--quiet` to suppress progress. Reports track HTTP status counts, duplicate links, crawl limits, oversized responses and unvisited queued resources. Cancellation returns partial results. These counters describe known limitations, not the percentage of all endpoints discovered.
+
 ## Inspection proxy
 
 ```sh
@@ -103,7 +107,7 @@ Inventory field merges use indexed exact evidence records. JSON structure analys
 ## Roadmap
 
 - Improve HTML and JavaScript parsing and coverage.
-- Add richer discovery evidence and progress reporting.
+- Add richer discovery evidence and interactive result browsing.
 - Better path templates, schema and parameter correlation.
 - Browser capture integration and richer OpenAPI export.
 - Benchmarks, cross-platform builds and release automation.

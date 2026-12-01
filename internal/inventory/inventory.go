@@ -44,6 +44,10 @@ func New() *Inventory {
 	return &Inventory{entries: make(map[[3]string]*entry)}
 }
 
+func (i *Inventory) Len() int {
+	return len(i.entries)
+}
+
 func (i *Inventory) Add(e Endpoint) {
 	if i.entries == nil {
 		i.entries = make(map[[3]string]*entry)
