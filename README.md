@@ -89,7 +89,7 @@ Analyze supplied Go source offline with the standard Go AST parser. The initial 
 
 ## Route categories
 
-Collected paths are labeled using a small exact-segment dictionary, including API, GraphQL, versioned routes, accounts, catalog, commerce, content, media and search. Categories are derived metadata in JSON and detailed output; they do not prove endpoint behavior and never generate additional requests.
+Collected paths are classified compositionally using protocol and version segments, singular/plural resource aliases, numeric or UUID identifiers, named placeholders and action labels. Nested resources form ordered families, such as `products > comments`, while the original method, origin and path remain unchanged. The `route_profile` object exposes categories, versions, resources, actions, segment shape and family. These labels describe collected evidence, do not prove behavior, and never generate new request targets.
 
 ## Saved inventories
 
