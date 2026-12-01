@@ -1,6 +1,7 @@
 package inventory
 
 import (
+	"slices"
 	"sort"
 	"strings"
 )
@@ -29,86 +30,83 @@ type Endpoint struct {
 	AuthIndicators      []string    `json:"auth_indicators,omitempty"`
 }
 
-type Inventory struct {
-	entries map[[3]string]*Endpoint
+type entry struct {
+	endpoint Endpoint
+	params   map[Parameter]struct{}
+	fields   map[Parameter]struct{}
 }
 
-func New() *Inventory { return &Inventory{entries: make(map[[3]string]*Endpoint)} }
+type Inventory struct {
+	entries map[[3]string]*entry
+}
+
+func New() *Inventory {
+	return &Inventory{entries: make(map[[3]string]*entry)}
+}
 
 func (i *Inventory) Add(e Endpoint) {
+	if i.entries == nil {
+		i.entries = make(map[[3]string]*entry)
+	}
 	e.Method = strings.ToUpper(e.Method)
 	key := [3]string{e.Origin, e.Method, e.Path}
 	current := i.entries[key]
 	if current == nil {
-		current = &Endpoint{Origin: e.Origin, Method: e.Method, Path: e.Path, Parameters: []Parameter{}}
+		current = &entry{
+			endpoint: Endpoint{Origin: e.Origin, Method: e.Method, Path: e.Path, Parameters: []Parameter{}},
+		}
 		i.entries[key] = current
 	}
-	for _, s := range e.Evidence {
-		current.Evidence = appendUnique(current.Evidence, s)
-	}
-	for _, s := range e.Sources {
-		current.Sources = appendUnique(current.Sources, s)
-	}
-	current.ResponseFields = mergeParameters(current.ResponseFields, e.ResponseFields)
-	for _, code := range e.DeclaredStatusCodes {
-		found := false
-		for _, existing := range current.DeclaredStatusCodes {
-			if existing == code {
-				found = true
-				break
-			}
-		}
-		if !found {
-			current.DeclaredStatusCodes = append(current.DeclaredStatusCodes, code)
-		}
-	}
-	for _, p := range e.Parameters {
-		found := false
-		for j := range current.Parameters {
-			if current.Parameters[j] == p {
-				found = true
-				break
-			}
-		}
-		if !found {
-			current.Parameters = append(current.Parameters, p)
-		}
-	}
-	for _, code := range e.StatusCodes {
-		found := false
-		for _, existing := range current.StatusCodes {
-			if existing == code {
-				found = true
-				break
-			}
-		}
-		if !found {
-			current.StatusCodes = append(current.StatusCodes, code)
-		}
-	}
-	for _, indicator := range e.AuthIndicators {
-		current.AuthIndicators = appendUnique(current.AuthIndicators, indicator)
-	}
-	for _, m := range e.RequestMediaTypes {
-		current.RequestMediaTypes = appendUnique(current.RequestMediaTypes, m)
-	}
-	for _, m := range e.MediaTypes {
-		current.MediaTypes = appendUnique(current.MediaTypes, m)
-	}
+	dst := &current.endpoint
+	dst.Evidence = mergeStrings(dst.Evidence, e.Evidence)
+	dst.Sources = mergeStrings(dst.Sources, e.Sources)
+	dst.TemplateCandidates = mergeStrings(dst.TemplateCandidates, e.TemplateCandidates)
+	dst.AuthIndicators = mergeStrings(dst.AuthIndicators, e.AuthIndicators)
+	dst.RequestMediaTypes = mergeStrings(dst.RequestMediaTypes, e.RequestMediaTypes)
+	dst.MediaTypes = mergeStrings(dst.MediaTypes, e.MediaTypes)
+	dst.StatusCodes = mergeCodes(dst.StatusCodes, e.StatusCodes)
+	dst.DeclaredStatusCodes = mergeCodes(dst.DeclaredStatusCodes, e.DeclaredStatusCodes)
+	dst.Parameters = addParameters(dst.Parameters, e.Parameters, &current.params)
+	dst.ResponseFields = addParameters(dst.ResponseFields, e.ResponseFields, &current.fields)
 }
 
-func mergeParameters(dst, src []Parameter) []Parameter {
-	for _, p := range src {
+func mergeStrings(dst, src []string) []string {
+	for _, value := range src {
+		dst = appendUnique(dst, value)
+	}
+	return dst
+}
+
+func mergeCodes(dst, src []int) []int {
+	for _, code := range src {
 		found := false
-		for _, x := range dst {
-			if x == p {
+		for _, existing := range dst {
+			if existing == code {
 				found = true
 				break
 			}
 		}
 		if !found {
-			dst = append(dst, p)
+			dst = append(dst, code)
 		}
+	}
+	return dst
+}
+
+// Index exact evidence records rather than collapsing conflicting types or sources.
+func addParameters(dst, src []Parameter, index *map[Parameter]struct{}) []Parameter {
+	if len(src) == 0 {
+		return dst
+	}
+	if *index == nil {
+		*index = make(map[Parameter]struct{}, len(src))
+	}
+	for _, p := range src {
+		if _, exists := (*index)[p]; exists {
+			continue
+		}
+		(*index)[p] = struct{}{}
+		dst = append(dst, p)
 	}
 	return dst
 }
@@ -146,7 +144,19 @@ func appendUnique(values []string, value string) []string {
 
 func (i *Inventory) Endpoints() []Endpoint {
 	out := make([]Endpoint, 0, len(i.entries))
-	for _, e := range i.entries {
+	for _, current := range i.entries {
+		e := current.endpoint
+		e.Evidence = slices.Clone(e.Evidence)
+		e.Sources = slices.Clone(e.Sources)
+		e.TemplateCandidates = slices.Clone(e.TemplateCandidates)
+		e.MediaTypes = slices.Clone(e.MediaTypes)
+		e.RequestMediaTypes = slices.Clone(e.RequestMediaTypes)
+		e.AuthIndicators = slices.Clone(e.AuthIndicators)
+		e.StatusCodes = slices.Clone(e.StatusCodes)
+		e.DeclaredStatusCodes = slices.Clone(e.DeclaredStatusCodes)
+		e.Parameters = slices.Clone(e.Parameters)
+		e.ResponseFields = slices.Clone(e.ResponseFields)
+		sort.Strings(e.TemplateCandidates)
 		sort.Strings(e.Evidence)
 		sort.Strings(e.Sources)
 		sort.Strings(e.MediaTypes)
@@ -156,7 +166,7 @@ func (i *Inventory) Endpoints() []Endpoint {
 		sort.Ints(e.DeclaredStatusCodes)
 		sortParameters(e.Parameters)
 		sortParameters(e.ResponseFields)
-		out = append(out, *e)
+		out = append(out, e)
 	}
 	sort.Slice(out, func(a, b int) bool {
 		x, y := out[a], out[b]
