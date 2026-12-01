@@ -6,7 +6,23 @@
   <a href="https://github.com/AmpedWasTaken/APIRadar/actions/workflows/ci.yml"><img src="https://github.com/AmpedWasTaken/APIRadar/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
 </p>
 
-APIRadar builds an evidence-backed API inventory for authorized security assessments.
+APIRadar is a standalone Go tool for API reconnaissance and discovery in authorized security assessments. Build an evidence-backed inventory from linked application resources, local source code, recorded HTTP traffic and API specifications.
+
+## Compositional route analysis
+
+**Understand the structure of an API, not just its URLs.** APIRadar breaks collected paths into meaningful components and groups related resources into logical families.
+
+<p align="center">
+  <img src="assets/route-analysis.svg" alt="Example: /api/v2/products/42/comments/search is classified into protocol, version, parent resource, identifier, nested resource and action." width="100%">
+</p>
+
+Recognize nested resource relationships, common compound resource names, version markers and identifiers while preserving the original origin, method, path and evidence. Conventional HTTP operation labels are included when the method is known.
+
+```sh
+apiradar inspect --file inventory.json --family "products > comments"
+```
+
+This classification is deterministic and descriptive. It organizes collected routes, does not assert their runtime behavior and does not generate additional request targets.
 
 ## Usage
 
@@ -89,7 +105,7 @@ Analyze supplied Go source offline with the standard Go AST parser. The initial 
 
 ## Route categories
 
-Collected paths are classified compositionally using protocol and version segments, singular/plural resource aliases, numeric or UUID identifiers, named placeholders and action labels. Nested resources form ordered families, such as `products > comments`, while the original method, origin and path remain unchanged. The `route_profile` object exposes categories, versions, resources, actions, segment shape and family. These labels describe collected evidence, do not prove behavior, and never generate new request targets. Use `apiradar inspect --file inventory.json --family "products > comments"` to filter an exact resource family; `stats` includes family counts.
+Collected paths are classified compositionally using protocol and version segments, singular/plural resource aliases, numeric or UUID identifiers, named placeholders and action labels. Nested resources form ordered families, such as `products > comments`, while the original method, origin and path remain unchanged. The `route_profile` object exposes categories, versions, resources, actions, segment shape, family and conventional HTTP operation labels. These labels describe collected evidence, do not prove behavior, and never generate new request targets. Use `apiradar inspect --file inventory.json --family "products > comments"` to filter an exact resource family; `stats` includes family counts.
 
 ## Saved inventories
 
