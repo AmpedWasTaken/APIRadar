@@ -19,6 +19,7 @@ type Endpoint struct {
 	Method              string      `json:"method"`
 	Path                string      `json:"path"`
 	Evidence            []string    `json:"evidence"`
+	EvidenceClass       string      `json:"evidence_class"`
 	Sources             []string    `json:"sources,omitempty"`
 	Parameters          []Parameter `json:"parameters"`
 	TemplateCandidates  []string    `json:"template_candidates,omitempty"`
@@ -152,6 +153,7 @@ func (i *Inventory) Endpoints() []Endpoint {
 	for _, current := range i.entries {
 		e := current.endpoint
 		e.RouteCategories = CategorizePath(e.Path)
+		e.EvidenceClass = ClassifyEvidence(e.Evidence)
 		e.Evidence = slices.Clone(e.Evidence)
 		e.Sources = slices.Clone(e.Sources)
 		e.TemplateCandidates = slices.Clone(e.TemplateCandidates)

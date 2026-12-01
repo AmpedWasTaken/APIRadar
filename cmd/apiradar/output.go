@@ -16,7 +16,7 @@ func printEndpoints(out io.Writer, endpoints []inventory.Endpoint, details bool)
 		if !details {
 			continue
 		}
-		fmt.Fprintf(out, "    Evidence: %q\n", endpoint.Evidence)
+		fmt.Fprintf(out, "    Evidence: %s %q\n", inventory.ClassifyEvidence(endpoint.Evidence), endpoint.Evidence)
 		if len(endpoint.RouteCategories) > 0 {
 			fmt.Fprintf(out, "    Groups:   %q\n", endpoint.RouteCategories)
 		}

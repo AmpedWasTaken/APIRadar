@@ -100,6 +100,8 @@ apiradar stats --file inventory.json
 apiradar diff --before previous.json --after inventory.json --json
 ```
 
+Filter saved results with `apiradar inspect --file inventory.json --evidence observed --category catalog`. Evidence classes describe provenance: observed traffic, declared routes, inferred references, or unknown. A class is not a vulnerability or validation of route behavior. The class is recomputed from evidence labels when a report is loaded; reports are not cryptographically authenticated.
+
 These commands work offline. A removed inventory entry does not prove a server route was removed; discovery coverage can differ between scans. Statistics count evidence records rather than unique logical parameters.
 
 ## Combine inventories

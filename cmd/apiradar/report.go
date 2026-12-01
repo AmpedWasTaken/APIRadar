@@ -5,6 +5,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 
 	"github.com/AmpedWasTaken/APIRadar/internal/inventory"
@@ -26,6 +27,8 @@ func reportCommand(command string, args []string, out, stderr io.Writer) error {
 	after := flags.String("after", "", "Current inventory for diff")
 	path := flags.String("path", "", "Exact endpoint path")
 	method := flags.String("method", "", "HTTP method")
+	class := flags.String("evidence", "", "Filter by observed, declared, inferred or unknown")
+	category := flags.String("category", "", "Filter by route category")
 	asJSON := flags.Bool("json", false, "Write JSON to stdout")
 	if err := flags.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
@@ -37,7 +40,7 @@ func reportCommand(command string, args []string, out, stderr io.Writer) error {
 		return errors.New("unexpected arguments")
 	}
 	if command == "diff" {
-		if *before == "" || *after == "" || *file != "" || *path != "" || *method != "" {
+		if *before == "" || *after == "" || *file != "" || *path != "" || *method != "" || *class != "" || *category != "" {
 			return errors.New("use diff --before <file> --after <file>")
 		}
 		a, err := loadReport(*before)
@@ -68,6 +71,11 @@ func reportCommand(command string, args []string, out, stderr io.Writer) error {
 	if *file == "" || *before != "" || *after != "" {
 		return errors.New("provide --file <inventory.json>")
 	}
+	switch *class {
+	case "", "observed", "declared", "inferred", "unknown":
+	default:
+		return errors.New("invalid evidence class")
+	}
 	entries, err := loadReport(*file)
 	if err != nil {
 		return err
@@ -78,6 +86,12 @@ func reportCommand(command string, args []string, out, stderr io.Writer) error {
 			continue
 		}
 		if *method != "" && e.Method != strings.ToUpper(*method) {
+			continue
+		}
+		if *class != "" && inventory.ClassifyEvidence(e.Evidence) != *class {
+			continue
+		}
+		if *category != "" && !slices.Contains(e.RouteCategories, *category) {
 			continue
 		}
 		filtered = append(filtered, e)
