@@ -37,6 +37,8 @@ func run(args []string, out, stderr io.Writer) error {
 		return reportCommand(args[0], args[1:], out, stderr)
 	case "analyze":
 		return analyzeCommand(args[1:], out, stderr)
+	case "export":
+		return exportCommand(args[1:], out, stderr)
 	case "scan":
 		return scanCommand(args[1:], out, stderr)
 	case "import":
@@ -59,6 +61,7 @@ func printHelp(out io.Writer) {
     inspect    Inspect a saved API inventory
     stats      Summarize a saved inventory
     diff       Compare saved inventories
+    export     Export a draft OpenAPI document
     version    Print the installed version
     help       Show command help
 

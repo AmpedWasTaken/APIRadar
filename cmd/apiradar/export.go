@@ -1,0 +1,54 @@
+package main
+
+import (
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+
+	"github.com/AmpedWasTaken/APIRadar/internal/inventory"
+)
+
+func exportCommand(args []string, out, stderr io.Writer) error {
+	flags := flag.NewFlagSet("export", flag.ContinueOnError)
+	flags.SetOutput(stderr)
+	file := flags.String("file", "", "Saved JSON inventory")
+	origin := flags.String("origin", "", "Exact origin (empty for origin-less declarations)")
+	format := flags.String("format", "openapi", "Output format")
+	if err := flags.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return nil
+		}
+		return err
+	}
+	if *file == "" || *format != "openapi" || flags.NArg() != 0 {
+		return errors.New("use export --file <inventory.json> --format openapi [--origin <url>]")
+	}
+	entries, err := loadReport(*file)
+	if err != nil {
+		return err
+	}
+	selected := false
+	flags.Visit(func(f *flag.Flag) {
+		if f.Name == "origin" {
+			selected = true
+		}
+	})
+	if !selected {
+		origins := map[string]bool{}
+		for _, e := range entries {
+			origins[e.Origin] = true
+		}
+		if len(origins) > 1 {
+			return fmt.Errorf("inventory has multiple origins; specify --origin")
+		}
+		for value := range origins {
+			*origin = value
+		}
+	}
+	doc, err := inventory.OpenAPIDraft(entries, *origin)
+	if err != nil {
+		return err
+	}
+	return writeJSON(out, doc)
+}

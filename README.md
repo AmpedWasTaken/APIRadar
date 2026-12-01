@@ -81,10 +81,18 @@ apiradar diff --before previous.json --after inventory.json --json
 
 These commands work offline. A removed inventory entry does not prove a server route was removed; discovery coverage can differ between scans. Statistics count evidence records rather than unique logical parameters.
 
+## OpenAPI draft export
+
+```sh
+apiradar export --file inventory.json --format openapi --origin https://example.test > openapi.json
+```
+
+Export one exact origin at a time. Unknown methods and unsupported path patterns are excluded, not guessed. The draft includes recorded/declared status codes and path placeholders; original field and evidence records are retained in the `x-apiradar-record` extension. Request and response contracts are not asserted from partial samples. Review the document before using it as an API contract.
+
 ## Roadmap
 
 - Improve HTML and JavaScript parsing and coverage.
 - Add richer discovery evidence and progress reporting.
 - Better path templates, schema and parameter correlation.
-- Browser capture integration and OpenAPI export.
+- Browser capture integration and richer OpenAPI export.
 - Benchmarks, cross-platform builds and release automation.
