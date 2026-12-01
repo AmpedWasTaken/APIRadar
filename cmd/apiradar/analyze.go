@@ -37,7 +37,11 @@ func analyzeCommand(args []string, out, stderr io.Writer) error {
 	if *asJSON && *save != "" {
 		return errors.New("choose --json for stdout or --out for a file")
 	}
-	result, err := source.AnalyzeWithCompiler(*dir, *compiler)
+	selected, err := source.CompilerPath(*compiler)
+	if err != nil {
+		return err
+	}
+	result, err := source.AnalyzeWithCompiler(*dir, selected)
 	if err != nil {
 		return err
 	}

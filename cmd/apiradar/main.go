@@ -33,6 +33,8 @@ func run(args []string, out, stderr io.Writer) error {
 	case "version", "--version":
 		fmt.Fprintln(out, version)
 		return nil
+	case "doctor":
+		return doctorCommand(args[1:], out, stderr)
 	case "diff":
 		return diffCommand(args[1:], out, stderr)
 	case "inspect", "stats", "families", "schemas":
@@ -77,6 +79,7 @@ func printHelp(out io.Writer) {
     export     Export a draft OpenAPI document
 
   Other
+    doctor     Check parser setup
     version    Print the installed version
     help       Show command help
 
