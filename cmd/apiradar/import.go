@@ -22,6 +22,7 @@ func importCommand(args []string, out, stderr io.Writer) error {
 
 	har := flags.String("har", "", "HAR capture")
 	spec := flags.String("openapi", "", "OpenAPI 3.x JSON document")
+	save := flags.String("out", "", "Save JSON inventory to a new file")
 	asJSON := flags.Bool("json", false, "Write JSON to stdout")
 	details := flags.Bool("details", false, "Show fields and evidence")
 	origin := flags.String("spec-origin", "", "Explicit origin for the supplied API spec")
@@ -42,6 +43,9 @@ func importCommand(args []string, out, stderr io.Writer) error {
 	}
 	if flags.NArg() != 0 || (*har == "" && *spec == "") {
 		return errors.New("provide --har or --openapi")
+	}
+	if *asJSON && *save != "" {
+		return errors.New("choose --json for stdout or --out for a file")
 	}
 	if *har != "" && *har == *spec {
 		return errors.New("HAR and OpenAPI inputs must be separate files")
@@ -97,11 +101,17 @@ func importCommand(args []string, out, stderr io.Writer) error {
 		filtered = append(filtered, endpoint)
 	}
 
+	result := struct {
+		Version   string               `json:"version"`
+		Endpoints []inventory.Endpoint `json:"endpoints"`
+	}{Version: version, Endpoints: filtered}
 	if *asJSON {
-		return writeJSON(out, struct {
-			Version   string               `json:"version"`
-			Endpoints []inventory.Endpoint `json:"endpoints"`
-		}{Version: version, Endpoints: filtered})
+		return writeJSON(out, result)
+	}
+	if *save != "" {
+		if err := saveReport(out, *save, result); err != nil {
+			return err
+		}
 	}
 
 	fmt.Fprintln(out, banner)

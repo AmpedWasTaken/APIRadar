@@ -21,6 +21,13 @@ func loadReport(path string) ([]inventory.Endpoint, error) {
 }
 
 func reportCommand(command string, args []string, out, stderr io.Writer) error {
+	if command != "diff" {
+		var err error
+		args, err = leadingInput(args, "file")
+		if err != nil {
+			return err
+		}
+	}
 	flags := flag.NewFlagSet(command, flag.ContinueOnError)
 	flags.SetOutput(stderr)
 	file := flags.String("file", "", "Saved JSON inventory")
@@ -32,6 +39,14 @@ func reportCommand(command string, args []string, out, stderr io.Writer) error {
 	family := flags.String("family", "", "Filter by exact route family")
 	category := flags.String("category", "", "Filter by route category")
 	asJSON := flags.Bool("json", false, "Write JSON to stdout")
+	flags.Usage = func() {
+		if command == "diff" {
+			fmt.Fprintln(stderr, "Usage: apiradar diff --before old.json --after new.json [options]")
+		} else {
+			fmt.Fprintf(stderr, "Usage: apiradar %s <inventory.json> [options]\n", command)
+		}
+		flags.PrintDefaults()
+	}
 	if err := flags.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return nil
@@ -71,7 +86,7 @@ func reportCommand(command string, args []string, out, stderr io.Writer) error {
 		return nil
 	}
 	if *file == "" || *before != "" || *after != "" {
-		return errors.New("provide --file <inventory.json>")
+		return fmt.Errorf("provide a saved inventory: apiradar %s <inventory.json>", command)
 	}
 	switch *class {
 	case "", "observed", "declared", "inferred", "unknown":
@@ -161,5 +176,8 @@ func reportCommand(command string, args []string, out, stderr io.Writer) error {
 	fmt.Fprintln(out)
 	printEndpoints(out, filtered, true)
 	fmt.Fprintf(out, "\n  %d matching entries\n", len(filtered))
+	if len(filtered) == 0 {
+		fmt.Fprintln(out, "  No matching records. Check the inventory or remove filters.")
+	}
 	return nil
 }

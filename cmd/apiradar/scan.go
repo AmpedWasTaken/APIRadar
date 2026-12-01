@@ -14,6 +14,10 @@ import (
 )
 
 func scanCommand(args []string, out, stderr io.Writer) error {
+	args, err := leadingInput(args, "url")
+	if err != nil {
+		return err
+	}
 	flags := flag.NewFlagSet("scan", flag.ContinueOnError)
 	flags.SetOutput(stderr)
 
@@ -24,11 +28,13 @@ func scanCommand(args []string, out, stderr io.Writer) error {
 	depth := flags.Int("depth", 3, "Link depth (0-5)")
 	proxy := flags.String("proxy", "", "Fixed HTTP(S) inspection proxy")
 	asJSON := flags.Bool("json", false, "Write JSON to stdout")
+	save := flags.String("out", "", "Save JSON inventory to a new file")
 	details := flags.Bool("details", false, "Show fields and evidence")
 	quiet := flags.Bool("quiet", false, "Suppress live progress on stderr")
 
 	flags.Usage = func() {
-		fmt.Fprintln(stderr, "Usage: apiradar scan --url <url> --authorized [options]")
+		fmt.Fprintln(stderr, "Usage: apiradar scan <url> --authorized [options]")
+		fmt.Fprintln(stderr, "Example: apiradar scan https://example.test --authorized --out api.json")
 		flags.PrintDefaults()
 	}
 
@@ -39,7 +45,14 @@ func scanCommand(args []string, out, stderr io.Writer) error {
 		return err
 	}
 	if flags.NArg() != 0 || *target == "" {
-		return errors.New("provide --url and --authorized")
+		return errors.New("provide a URL: apiradar scan <url> --authorized")
+	}
+
+	if !*authorized {
+		return errors.New("only scan systems you have permission to test; confirm with --authorized")
+	}
+	if *asJSON && *save != "" {
+		return errors.New("choose --json for stdout or --out for a file")
 	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
@@ -70,12 +83,20 @@ func scanCommand(args []string, out, stderr io.Writer) error {
 	if *asJSON {
 		return writeJSON(out, result)
 	}
+	if *save != "" {
+		if err := saveReport(out, *save, result); err != nil {
+			return err
+		}
+	}
 
 	fmt.Fprintln(out, banner)
 	fmt.Fprintln(out)
 	printEndpoints(out, result.Endpoints, *details)
 	fmt.Fprintf(out, "\n  %d inventory entries | %d requests | %d resources analyzed | %d errors\n",
 		len(result.Endpoints), result.Requests, result.Resources, result.Errors)
+	if len(result.Endpoints) == 0 {
+		fmt.Fprintln(out, "  No API entries collected. This does not mean the application has no API.")
+	}
 	if result.Truncated {
 		fmt.Fprintln(out, "  Coverage limited")
 		fmt.Fprintf(out, "  Limits: %d depth | %d budget | %d oversized | %d unvisited\n",

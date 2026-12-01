@@ -53,26 +53,31 @@ func run(args []string, out, stderr io.Writer) error {
 func printHelp(out io.Writer) {
 	fmt.Fprintln(out, banner)
 	fmt.Fprintln(out, `
-  Usage
-    apiradar <command> [options]
+  Quick start
+    apiradar scan https://example.test --authorized --out api.json
+    apiradar analyze ./app --out source.json
+    apiradar inspect api.json
 
-  Commands
+  Collect
     scan       Discover API references from an authorized URL
+    analyze    Read local application source
     import     Read HAR captures or OpenAPI documents
-    analyze    Inspect local Go, JavaScript and TypeScript files
-    inspect    Inspect a saved API inventory
-    stats      Summarize a saved inventory
-    families   Group collected routes by resource family
-    schemas    Group recorded field structures
-    diff       Compare saved inventories
-    merge      Combine saved inventories
+
+  Explore
+    inspect    View endpoints and their evidence
+    stats      See inventory totals
+    families   Group endpoints by resource
+    schemas    Group matching field structures
+
+  Manage
+    diff       Compare two inventories
+    merge      Combine inventories
     export     Export a draft OpenAPI document
+
+  Other
     version    Print the installed version
     help       Show command help
 
-  Examples
-    apiradar scan --url https://example.test --authorized
-    apiradar import --har capture.har --details
-
-  Run apiradar <command> --help for options.`)
+  Run apiradar help <command> for examples and options.
+  Use --json for machine-readable output.`)
 }

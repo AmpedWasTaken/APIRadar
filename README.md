@@ -8,6 +8,17 @@
 
 APIRadar is a standalone Go tool for API reconnaissance and discovery in authorized security assessments. Build an evidence-backed inventory from linked application resources, local source code, recorded HTTP traffic and API specifications.
 
+## Quick start
+
+```sh
+apiradar scan https://example.test --authorized --out api.json
+apiradar inspect api.json
+apiradar families api.json
+apiradar schemas api.json
+```
+
+For offline project analysis, use `apiradar analyze ./app --out source.json`. To import recorded traffic, use `apiradar import --har capture.har --out capture.json`. The `--out` option saves a JSON inventory without overwriting an existing file. Use `--json` instead to stream JSON to stdout. Named input flags such as `--url`, `--dir` and `--file` remain supported. Run `apiradar help <command>` for all options.
+
 ## Compositional route analysis
 
 **Understand the structure of an API, not just its URLs.** APIRadar breaks collected paths into meaningful components and groups related resources into logical families.
