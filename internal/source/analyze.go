@@ -18,15 +18,26 @@ const maxFile = 2 << 20
 const maxFiles = 10000
 
 type Result struct {
-	Endpoints []inventory.Endpoint `json:"endpoints"`
-	Files     int                  `json:"files_analyzed"`
-	Skipped   int                  `json:"files_skipped"`
-	Truncated bool                 `json:"truncated"`
+	Endpoints        []inventory.Endpoint `json:"endpoints"`
+	Files            int                  `json:"files_analyzed"`
+	Skipped          int                  `json:"files_skipped"`
+	Truncated        bool                 `json:"truncated"`
+	ScriptParser     string               `json:"script_parser"`
+	ParseDiagnostics int                  `json:"parse_diagnostics"`
 }
 
 // Analyze reads explicitly supplied local source files without executing code.
 func Analyze(root string) (Result, error) {
-	result := Result{Endpoints: []inventory.Endpoint{}}
+	return AnalyzeWithCompiler(root, "")
+}
+
+func AnalyzeWithCompiler(root, compiler string) (Result, error) {
+	result := Result{Endpoints: []inventory.Endpoint{}, ScriptParser: "lexical"}
+	var scripts []scriptInput
+	var scriptBytes int
+	if compiler != "" {
+		result.ScriptParser = "typescript-ast"
+	}
 	info, err := os.Lstat(root)
 	if err != nil {
 		return result, err
@@ -51,7 +62,7 @@ func Analyze(root string) (Result, error) {
 		if entry.Type()&os.ModeSymlink != 0 || !supportedSource(entry.Name()) {
 			return nil
 		}
-		if result.Files+result.Skipped >= maxFiles {
+		if result.Files+result.Skipped+len(scripts) >= maxFiles {
 			result.Truncated = true
 			return filepath.SkipAll
 		}
@@ -90,6 +101,15 @@ func Analyze(root string) (Result, error) {
 				return nil
 			}
 			entries = routes(set, tree, rel)
+		} else if compiler != "" {
+			if len(scripts) >= maxCompilerFiles || scriptBytes+len(data) > maxCompilerBytes {
+				result.Skipped++
+				result.Truncated = true
+				return nil
+			}
+			scripts = append(scripts, scriptInput{File: rel, Source: string(data)})
+			scriptBytes += len(data)
+			return nil
 		} else {
 			entries = scriptReferences(data, rel)
 		}
@@ -99,8 +119,30 @@ func Analyze(root string) (Result, error) {
 		}
 		return nil
 	})
+	if err != nil {
+		return result, err
+	}
+	if len(scripts) > 0 {
+		parsed, err := analyzeScripts(compiler, scripts)
+		if err != nil {
+			return result, err
+		}
+		for _, file := range parsed {
+			result.ParseDiagnostics += file.Diagnostics
+			if file.Diagnostics > 0 {
+				result.Skipped++
+				result.Truncated = true
+				continue
+			}
+			result.Files++
+			result.Truncated = result.Truncated || file.Truncated
+			for _, endpoint := range file.Endpoints {
+				dst.Add(endpoint)
+			}
+		}
+	}
 	result.Endpoints = dst.Endpoints()
-	return result, err
+	return result, nil
 }
 
 func supportedSource(name string) bool {

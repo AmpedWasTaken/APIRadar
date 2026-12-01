@@ -1,0 +1,163 @@
+// Parse supplied source text only. Never load a target project's modules.
+"use strict";
+const fs = require("node:fs");
+const path = require("node:path");
+const compiler = process.argv[1];
+if (!path.isAbsolute(compiler)) throw new Error("absolute compiler path required");
+const ts = require(compiler);
+const input = JSON.parse(fs.readFileSync(0, "utf8"));
+const sourceLabel = "script-source-reference";
+const methods = new Set(["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"]);
+const limit = 10000;
+let total = 0;
+
+function literal(node) {
+  if (node && (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node))) return node.text;
+  return undefined;
+}
+
+function propertyName(node) {
+  if (!node) return undefined;
+  if (ts.isIdentifier(node) || ts.isStringLiteral(node)) return node.text;
+  return undefined;
+}
+
+function properties(node) {
+  if (!node || !ts.isObjectLiteralExpression(node)) return null;
+  const result = new Map();
+  for (const prop of node.properties) {
+    if (!ts.isPropertyAssignment(prop)) return null;
+    const name = propertyName(prop.name);
+    if (!name || result.has(name)) return null;
+    result.set(name, prop.initializer);
+  }
+  return result;
+}
+
+function methodOf(value) {
+  const name = literal(value)?.toUpperCase();
+  return methods.has(name) ? name : "UNKNOWN";
+}
+
+function kind(node) {
+  if (!node) return "";
+  if (literal(node) !== undefined) return "string";
+  if (ts.isNumericLiteral(node)) return "number";
+  if (node.kind === ts.SyntaxKind.TrueKeyword || node.kind === ts.SyntaxKind.FalseKeyword) return "boolean";
+  if (node.kind === ts.SyntaxKind.NullKeyword) return "null";
+  if (ts.isObjectLiteralExpression(node)) return "object";
+  if (ts.isArrayLiteralExpression(node)) return "array";
+  return "";
+}
+
+function objectFields(node, location, output, prefix = "", depth = 0) {
+  if (depth > 8 || output.length >= 256) return;
+  const props = properties(node);
+  if (!props) return;
+  for (const [name, value] of props) {
+    if (output.length >= 256) break;
+    const key = prefix ? prefix + "." + name : name;
+    output.push({name: key, in: location, type: kind(value), source: sourceLabel});
+    if (location === "body") objectFields(value, location, output, key, depth + 1);
+  }
+}
+
+function fetchBody(node) {
+  if (!node || !ts.isCallExpression(node) || node.arguments.length !== 1) return undefined;
+  const callee = node.expression;
+  if (ts.isPropertyAccessExpression(callee) &&
+      ts.isIdentifier(callee.expression) && callee.expression.text === "JSON" &&
+      callee.name.text === "stringify") return node.arguments[0];
+  return undefined;
+}
+
+function extract(node, aliases) {
+  const args = node.arguments;
+  const expr = node.expression;
+  let target, method = "UNKNOWN", options, body;
+  if (ts.isIdentifier(expr) && expr.text === "fetch") {
+    target = literal(args[0]);
+    options = properties(args[1]);
+    if (args.length === 1) method = "GET";
+    else if (options) method = options.has("method") ? methodOf(options.get("method")) : "GET";
+    body = fetchBody(options?.get("body"));
+  } else if (ts.isIdentifier(expr) && aliases.has(expr.text)) {
+    options = properties(args[0]);
+    target = literal(options?.get("url"));
+    if (options) method = options.has("method") ? methodOf(options.get("method")) : "GET";
+    body = options?.get("data");
+  } else if (ts.isPropertyAccessExpression(expr) &&
+      ts.isIdentifier(expr.expression) && aliases.has(expr.expression.text)) {
+    const member = expr.name.text;
+    if (member === "request") {
+      options = properties(args[0]);
+      target = literal(options?.get("url"));
+      if (options) method = options.has("method") ? methodOf(options.get("method")) : "GET";
+      body = options?.get("data");
+    } else {
+      method = member.toUpperCase();
+      if (!methods.has(method)) return;
+      target = literal(args[0]);
+      if (["POST", "PUT", "PATCH"].includes(method)) {
+        body = args[1];
+        options = properties(args[2]);
+      } else {
+        options = properties(args[1]);
+        body = options?.get("data");
+      }
+    }
+  } else return;
+  if (!target || !target.startsWith("/") || target.startsWith("//") ||
+      /[\\#\s\x00-\x1f]/.test(target)) return;
+  const index = target.indexOf("?");
+  const route = index < 0 ? target : target.slice(0, index);
+  const fields = [];
+  if (index >= 0) {
+    for (const name of new URLSearchParams(target.slice(index + 1)).keys()) {
+      if (fields.length >= 256) break;
+      fields.push({name, in: "query", source: sourceLabel});
+    }
+  }
+  objectFields(options?.get("params"), "query", fields);
+  objectFields(options?.get("headers"), "header", fields);
+  objectFields(body, "body", fields);
+  return {method, path: route, evidence: [sourceLabel], parameters: fields};
+}
+
+function analyze(file) {
+  const ext = path.extname(file.file).toLowerCase();
+  const scriptKind = ext === ".tsx" ? ts.ScriptKind.TSX :
+    ext === ".jsx" ? ts.ScriptKind.JSX :
+    [".ts", ".mts", ".cts"].includes(ext) ? ts.ScriptKind.TS : ts.ScriptKind.JS;
+  const tree = ts.createSourceFile(file.file, file.source, ts.ScriptTarget.Latest, true, scriptKind);
+  const diagnostics = (tree.parseDiagnostics || []).length;
+  if (diagnostics) return {diagnostics, endpoints: []};
+  const aliases = new Set(["axios"]);
+  for (const stmt of tree.statements) {
+    if (ts.isImportDeclaration(stmt) && literal(stmt.moduleSpecifier) === "axios") {
+      if (stmt.importClause?.name) aliases.add(stmt.importClause.name.text);
+    }
+  }
+  const endpoints = [];
+  const stack = [tree];
+  let visited = 0;
+  while (stack.length && total < limit && visited < 500000) {
+    const node = stack.pop();
+    visited++;
+    if (ts.isCallExpression(node)) {
+      const entry = extract(node, aliases);
+      if (entry) {
+        const pos = tree.getLineAndCharacterOfPosition(node.getStart(tree));
+        entry.sources = [file.file + ":" + (pos.line + 1) + ":" + (pos.character + 1)];
+        endpoints.push(entry);
+        total++;
+      }
+    }
+    const children = [];
+    ts.forEachChild(node, child => { children.push(child); });
+    for (let i = children.length - 1; i >= 0; i--) stack.push(children[i]);
+  }
+  return {diagnostics, endpoints, truncated: stack.length > 0};
+}
+
+process.stdout.write(JSON.stringify(input.map(analyze)));
