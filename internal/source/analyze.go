@@ -1,0 +1,137 @@
+package source
+
+import (
+	"fmt"
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"io"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"github.com/AmpedWasTaken/APIRadar/internal/inventory"
+)
+
+const maxFile = 2 << 20
+const maxFiles = 10000
+
+type Result struct {
+	Endpoints []inventory.Endpoint `json:"endpoints"`
+	Files     int                  `json:"files_analyzed"`
+	Skipped   int                  `json:"files_skipped"`
+	Truncated bool                 `json:"truncated"`
+}
+
+// Analyze reads explicitly supplied local source files without executing code.
+func Analyze(root string) (Result, error) {
+	result := Result{Endpoints: []inventory.Endpoint{}}
+	info, err := os.Lstat(root)
+	if err != nil {
+		return result, err
+	}
+	if !info.IsDir() {
+		return result, fmt.Errorf("source path must be a directory")
+	}
+	dst := inventory.New()
+	err = filepath.WalkDir(root, func(file string, entry fs.DirEntry, walkErr error) error {
+		if walkErr != nil {
+			return walkErr
+		}
+		if entry.IsDir() {
+			if file != root {
+				switch entry.Name() {
+				case ".git", "vendor", "node_modules":
+					return filepath.SkipDir
+				}
+			}
+			return nil
+		}
+		if entry.Type()&os.ModeSymlink != 0 || !strings.HasSuffix(entry.Name(), ".go") ||
+			strings.HasSuffix(entry.Name(), "_test.go") {
+			return nil
+		}
+		if result.Files+result.Skipped >= maxFiles {
+			result.Truncated = true
+			return filepath.SkipAll
+		}
+		info, err := entry.Info()
+		if err != nil {
+			return err
+		}
+		if !info.Mode().IsRegular() || info.Size() > maxFile {
+			result.Skipped++
+			return nil
+		}
+		f, err := os.Open(file)
+		if err != nil {
+			return err
+		}
+		data, err := io.ReadAll(io.LimitReader(f, maxFile+1))
+		f.Close()
+		if err != nil {
+			return err
+		}
+		if len(data) > maxFile {
+			result.Skipped++
+			return nil
+		}
+		set := token.NewFileSet()
+		tree, err := parser.ParseFile(set, file, data, parser.SkipObjectResolution)
+		if err != nil {
+			result.Skipped++
+			return nil
+		}
+		rel, err := filepath.Rel(root, file)
+		if err != nil {
+			return err
+		}
+		result.Files++
+		for _, e := range routes(set, tree, filepath.ToSlash(rel)) {
+			dst.Add(e)
+		}
+		return nil
+	})
+	result.Endpoints = dst.Endpoints()
+	return result, err
+}
+
+func routes(set *token.FileSet, tree *ast.File, file string) []inventory.Endpoint {
+	var result []inventory.Endpoint
+	// Resolve direct net/http package aliases, not arbitrary receiver methods.
+	aliases := map[string]bool{}
+	for _, imp := range tree.Imports {
+		if imp.Path.Value == `"net/http"` {
+			name := "http"
+			if imp.Name != nil {
+				name = imp.Name.Name
+			}
+			aliases[name] = true
+		}
+	}
+	ast.Inspect(tree, func(node ast.Node) bool {
+		call, ok := node.(*ast.CallExpr)
+		if !ok || len(call.Args) != 2 {
+			return true
+		}
+		fn, ok := call.Fun.(*ast.SelectorExpr)
+		if !ok || (fn.Sel.Name != "Handle" && fn.Sel.Name != "HandleFunc") {
+			return true
+		}
+		pkg, ok := fn.X.(*ast.Ident)
+		if !ok || !aliases[pkg.Name] {
+			return true
+		}
+		lit, ok := call.Args[0].(*ast.BasicLit)
+		if !ok || lit.Kind != token.STRING {
+			return true
+		}
+		if e, ok := declaration(lit.Value); ok {
+			e.Sources = []string{fmt.Sprintf("%s:%d", file, set.Position(call.Pos()).Line)}
+			result = append(result, e)
+		}
+		return true
+	})
+	return result
+}
