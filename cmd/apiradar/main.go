@@ -47,9 +47,10 @@ func run(args []string,out,stderr io.Writer) error {
 		if *asJSON {
 			enc:=json.NewEncoder(out)
 			enc.SetIndent("","  ")
-			return enc.Encode(struct{Version string; Endpoints []inventory.Endpoint}{version,endpoints})
+			return enc.Encode(struct{Version string `json:"version"`; Endpoints []inventory.Endpoint `json:"endpoints"`}{version,endpoints})
 		}
-		fmt.Fprintln(out,"  (*)  APIRADAR\n  API Reconnaissance & Discovery\n")
+		fmt.Fprintln(out,"  (*)  APIRADAR\n  API Reconnaissance & Discovery")
+		fmt.Fprintln(out)
 		for _,e:=range endpoints {
 			fmt.Fprintf(out,"  %-7s %s%s  [%d parameters]\n",e.Method,e.Origin,e.Path,len(e.Parameters))
 		}
