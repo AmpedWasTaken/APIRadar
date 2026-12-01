@@ -17,11 +17,11 @@ type SchemaSimilarity struct {
 }
 
 type SimilarityReport struct {
-	Reference  string             `json:"reference"`
-	Direction  string             `json:"direction"`
-	Compared   int                `json:"compared"`
-	Matches    []SchemaSimilarity `json:"matches"`
-	More       int                `json:"more_matches"`
+	Reference string             `json:"reference"`
+	Direction string             `json:"direction"`
+	Compared  int                `json:"compared"`
+	Matches   []SchemaSimilarity `json:"matches"`
+	More      int                `json:"more_matches"`
 }
 
 // SimilarSchemas compares a selected collected structure with others of the

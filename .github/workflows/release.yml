@@ -4,6 +4,8 @@ on:
   push:
     tags:
       - 'v*'
+    branches:
+      - 'release/v*'
 
 permissions:
   contents: read
@@ -19,15 +21,25 @@ jobs:
         with:
           go-version: '1.25.x'
           cache: false
-      - name: Validate tag
+      - name: Validate release version
         shell: bash
         run: |
-          if [[ ! "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[a-zA-Z0-9.-]+)?$ ]]; then
-            echo "Invalid version tag"
+          tag="${GITHUB_REF_NAME#release/}"
+          if [[ ! "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[a-zA-Z0-9.-]+)?$ ]]; then
+            echo "Invalid release version"
             exit 1
           fi
+          echo "RELEASE_VERSION=${tag#v}" >> "$GITHUB_ENV"
+      - name: Check formatting
+        shell: bash
+        run: test -z "$(gofmt -l .)"
       - run: go test ./...
       - run: go vet ./...
+      - name: Test compiler integration
+        shell: bash
+        run: |
+          npm install --prefix "$RUNNER_TEMP/apiradar-ts" --ignore-scripts --no-audit --no-fund typescript@5.9.3
+          APIRADAR_TS_COMPILER="$RUNNER_TEMP/apiradar-ts/node_modules/typescript/lib/typescript.js" go test ./internal/source ./internal/crawl -run "TestTypeScript|TestCrawlAST" -v
       - name: Build archives
         shell: bash
         run: |
@@ -35,20 +47,26 @@ jobs:
           mkdir -p dist
           for os in linux darwin windows; do
             for arch in amd64 arm64; do
-              name="apiradar-${os}-${arch}"
+              name="apiradar-${RELEASE_VERSION}-${os}-${arch}"
               work="$(mktemp -d)"
               binary=apiradar
               if [ "$os" = windows ]; then
                 binary=apiradar.exe
               fi
               GOOS="$os" GOARCH="$arch" go build -trimpath \
-                -ldflags "-s -w -X main.version=${GITHUB_REF_NAME#v}" \
+                -ldflags "-s -w -X main.version=${RELEASE_VERSION}" \
                 -o "$work/$binary" ./cmd/apiradar
               cp README.md "$work/"
+              cp -r docs "$work/"
+              cp -r assets "$work/"
+              if [ "$os" = linux ] && [ "$arch" = amd64 ]; then
+                test "$("$work/$binary" version)" = "$RELEASE_VERSION"
+                "$work/$binary" --help > /dev/null
+              fi
               if [ "$os" = windows ]; then
-                (cd "$work" && zip -q "$GITHUB_WORKSPACE/dist/$name.zip" "$binary" README.md)
+                (cd "$work" && zip -qr "$GITHUB_WORKSPACE/dist/$name.zip" "$binary" README.md docs assets)
               else
-                tar -czf "dist/$name.tar.gz" -C "$work" "$binary" README.md
+                tar -czf "dist/$name.tar.gz" -C "$work" "$binary" README.md docs assets
               fi
               rm -rf "$work"
             done
@@ -61,6 +79,7 @@ jobs:
           if-no-files-found: error
 
   publish:
+    if: startsWith(github.ref, 'refs/tags/')
     needs: build
     runs-on: ubuntu-latest
     permissions:

@@ -10,7 +10,7 @@ Build and install from the repository with Go:
 go install github.com/AmpedWasTaken/APIRadar/cmd/apiradar@main
 ```
 
-The tag-triggered release workflow prepares Windows, Linux and macOS archives for amd64 and arm64 with SHA256 checksums. Release drafts require review before publication.
+The release workflow builds versioned Windows, Linux and macOS archives for amd64 and arm64 with SHA256 checksums. A branch named `release/v0.1.0` triggers an artifact-only build; a version tag triggers the build and creates a draft GitHub release. The workflow tests formatting, Go code and TypeScript integration before packaging. Release drafts require review before publication.
 
 ## Build
 
