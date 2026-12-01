@@ -99,3 +99,20 @@ func TestTypeScriptNestedTypes(t *testing.T) {
 		}
 	}
 }
+
+func TestTypeScriptCrossFileTypes(t *testing.T) {
+	compiler := os.Getenv("APIRADAR_TS_COMPILER")
+	if compiler == "" {
+		t.Skip("set APIRADAR_TS_COMPILER to a trusted compiler")
+	}
+	results, err := analyzeScripts(compiler, []scriptInput{
+		{File: "types.ts", Source: "export interface Payload { title: string; count: number }"},
+		{File: "client.ts", Source: "import type { Payload } from './types'; import api from 'axios'; const payload: Payload = {} as Payload; api.post('/items', payload);"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(results) != 2 || len(results[1].Endpoints) != 1 || len(results[1].Endpoints[0].Parameters) != 2 {
+		t.Fatalf("cross-file types not resolved: %+v", results)
+	}
+}

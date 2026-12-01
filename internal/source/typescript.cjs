@@ -102,7 +102,7 @@ function typedFields(node, checker, output) {
   if (!decl || !ts.isVariableDeclaration(decl) || !decl.type) return;
   if (!ts.isTypeReferenceNode(decl.type) && !ts.isTypeLiteralNode(decl.type)) return;
   const active = new Set();
-  const source = decl.getSourceFile();
+  
   let visits = 0;
 
   function walk(type, prefix, depth) {
@@ -111,7 +111,7 @@ function typedFields(node, checker, output) {
     active.add(type);
     for (const prop of checker.getPropertiesOfType(type)) {
       if (output.length >= 256 || visits++ >= 1024) break;
-      const field = prop.declarations?.find(d => ts.isPropertySignature(d) && d.getSourceFile() === source);
+      const field = prop.declarations?.find(d => ts.isPropertySignature(d) && allowedTrees.has(d.getSourceFile()));
       if (!field) continue;
       const name = propertyName(field.name);
       if (!name) continue;
@@ -181,32 +181,64 @@ function extract(node, checker) {
   return {method, path: route, evidence: [sourceLabel], parameters: fields};
 }
 
-function analyze(file) {
-  const ext = path.extname(file.file).toLowerCase();
+// Every source file lives in a virtual project. The compiler host has no
+// filesystem access, package resolution, configuration loading or emit.
+const root = "/apiradar-input/";
+const files = new Map();
+const allowedTrees = new Set();
+function virtualName(file) {
+  return root + file.replaceAll("\\", "/");
+}
+for (const file of input) {
+  const name = virtualName(file.file);
+  const ext = path.extname(name).toLowerCase();
   const scriptKind = ext === ".tsx" ? ts.ScriptKind.TSX :
     ext === ".jsx" ? ts.ScriptKind.JSX :
     [".ts", ".mts", ".cts"].includes(ext) ? ts.ScriptKind.TS : ts.ScriptKind.JS;
-  const tree = ts.createSourceFile(file.file, file.source, ts.ScriptTarget.Latest, true, scriptKind);
+  const tree = ts.createSourceFile(name, file.source, ts.ScriptTarget.Latest, true, scriptKind);
+  if (!(tree.parseDiagnostics || []).length) {
+    files.set(name, tree);
+    allowedTrees.add(tree);
+  }
+  file.tree = tree;
+}
+const options = {
+  noLib: true, noResolve: true, allowJs: true, strictNullChecks: true,
+  target: ts.ScriptTarget.Latest, module: ts.ModuleKind.ESNext,
+  jsx: ts.JsxEmit.Preserve, moduleDetection: ts.ModuleDetectionKind.Force
+};
+function resolveLocal(specifier, containingFile) {
+  if (!specifier.startsWith("./") && !specifier.startsWith("../")) return undefined;
+  const base = path.posix.resolve(path.posix.dirname(containingFile), specifier);
+  if (!base.startsWith(root)) return undefined;
+  const candidates = [base];
+  for (const ext of [".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs"]) {
+    candidates.push(base + ext, base + "/index" + ext);
+  }
+  if (base.endsWith(".js")) candidates.push(base.slice(0, -3) + ".ts", base.slice(0, -3) + ".tsx");
+  const resolved = candidates.find(name => files.has(name));
+  return resolved ? {resolvedFileName: resolved, isExternalLibraryImport: false} : undefined;
+}
+const host = {
+  getSourceFile: name => files.get(name),
+  getDefaultLibFileName: () => "",
+  writeFile: () => { throw new Error("emit disabled"); },
+  getCurrentDirectory: () => root,
+  getDirectories: () => [],
+  fileExists: name => files.has(name),
+  readFile: name => files.get(name)?.text,
+  getCanonicalFileName: name => name,
+  useCaseSensitiveFileNames: () => true,
+  getNewLine: () => "\n",
+  resolveModuleNames: (names, containingFile) => names.map(name => resolveLocal(name, containingFile))
+};
+const program = ts.createProgram([...files.keys()], options, host);
+const checker = program.getTypeChecker();
+
+function analyze(file) {
+  const tree = file.tree;
   const diagnostics = (tree.parseDiagnostics || []).length;
   if (diagnostics) return {diagnostics, endpoints: []};
-  // A single-file virtual compiler host resolves local symbols and type annotations.
-  // Never resolve imports, read tsconfig, load libraries, or inspect the filesystem.
-  const options = {noLib: true, noResolve: true, allowJs: true, strictNullChecks: true,
-    target: ts.ScriptTarget.Latest, module: ts.ModuleKind.ESNext, jsx: ts.JsxEmit.Preserve};
-  const host = {
-    getSourceFile: name => name === tree.fileName ? tree : undefined,
-    getDefaultLibFileName: () => "",
-    writeFile: () => { throw new Error("emit disabled"); },
-    getCurrentDirectory: () => "",
-    getDirectories: () => [],
-    fileExists: name => name === tree.fileName,
-    readFile: name => name === tree.fileName ? file.source : undefined,
-    getCanonicalFileName: name => name,
-    useCaseSensitiveFileNames: () => true,
-    getNewLine: () => "\n"
-  };
-  const program = ts.createProgram([tree.fileName], options, host);
-  const checker = program.getTypeChecker();
   const endpoints = [];
   const stack = [tree];
   let visited = 0;
