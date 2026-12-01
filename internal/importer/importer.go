@@ -312,7 +312,8 @@ func OpenAPI(data []byte, dst *inventory.Inventory) error {
 	if !strings.HasPrefix(doc.OpenAPI, "3.") || doc.Paths == nil {
 		return fmt.Errorf("expected OpenAPI 3.x JSON with paths")
 	}
-	for path, item := range doc.Paths {
+	for _, path := range sortedKeys(doc.Paths) {
+		item := doc.Paths[path]
 		if !strings.HasPrefix(path, "/") {
 			continue
 		}
@@ -322,7 +323,8 @@ func OpenAPI(data []byte, dst *inventory.Inventory) error {
 				return fmt.Errorf("path parameters: %w", err)
 			}
 		}
-		for m, raw := range item {
+		for _, m := range sortedKeys(item) {
+			raw := item[m]
 			if !method(m) {
 				continue
 			}
@@ -344,19 +346,24 @@ func OpenAPI(data []byte, dst *inventory.Inventory) error {
 				e.Parameters = append(e.Parameters, inventory.Parameter{Name: p.Name, In: p.In, Type: resolveSchema(p.Schema, doc).Type, Required: p.Required, Source: "openapi"})
 			}
 			request := resolveBody(op.RequestBody, "requestBodies", doc.Components.RequestBodies)
-			for mediaType, c := range request.Content {
+			requestVisits := 0
+			for _, mediaType := range sortedKeys(request.Content) {
+				c := request.Content[mediaType]
 				if mediaType = safeMediaType(mediaType); mediaType != "" {
 					e.RequestMediaTypes = append(e.RequestMediaTypes, mediaType)
 				}
-				schemaFields(c.Schema, "", "body", 0, doc, &e.Parameters)
+				schemaFields(c.Schema, "", "body", 0, doc, &e.Parameters, &requestVisits)
 			}
-			for code, response := range op.Responses {
+			responseVisits := 0
+			for _, code := range sortedKeys(op.Responses) {
+				response := op.Responses[code]
 				if n, err := strconv.Atoi(code); err == nil && n >= 100 && n <= 599 {
 					e.DeclaredStatusCodes = append(e.DeclaredStatusCodes, n)
 				}
 				response = resolveBody(response, "responses", doc.Components.Responses)
-				for _, c := range response.Content {
-					schemaFields(c.Schema, "", "response", 0, doc, &e.ResponseFields)
+				for _, mediaType := range sortedKeys(response.Content) {
+					c := response.Content[mediaType]
+					schemaFields(c.Schema, "", "response", 0, doc, &e.ResponseFields, &responseVisits)
 				}
 			}
 			dst.Add(e)
@@ -365,14 +372,29 @@ func OpenAPI(data []byte, dst *inventory.Inventory) error {
 	return nil
 }
 
-// Depth and field budgets limit recursive or unusually large schemas.
-func schemaFields(s schema, path, location string, depth int, d document, out *[]inventory.Parameter) {
-	if depth > 16 || len(*out) >= 10000 {
+const maxSchemaVisits = 20000
+
+func sortedKeys[V any](values map[string]V) []string {
+	keys := make([]string, 0, len(values))
+	for key := range values {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+	return keys
+}
+
+// Depth, field and work budgets limit recursive or unusually large schemas.
+func schemaFields(s schema, path, location string, depth int, d document, out *[]inventory.Parameter, visits *int) {
+	if depth > 16 || len(*out) >= maxFieldRecords || *visits >= maxSchemaVisits {
 		return
 	}
+	*visits = *visits + 1
 	s = resolveSchema(s, d)
 	for _, child := range s.AllOf {
-		schemaFields(child, path, location, depth+1, d, out)
+		if *visits >= maxSchemaVisits || len(*out) >= maxFieldRecords {
+			return
+		}
+		schemaFields(child, path, location, depth+1, d, out, visits)
 	}
 	names := make([]string, 0, len(s.Properties))
 	for name := range s.Properties {
@@ -381,7 +403,7 @@ func schemaFields(s schema, path, location string, depth int, d document, out *[
 	sort.Strings(names)
 	for _, name := range names {
 		child := s.Properties[name]
-		if len(*out) >= 10000 {
+		if len(*out) >= maxFieldRecords || *visits >= maxSchemaVisits {
 			return
 		}
 		p := name
@@ -396,10 +418,10 @@ func schemaFields(s schema, path, location string, depth int, d document, out *[
 			}
 		}
 		*out = append(*out, inventory.Parameter{Name: p, In: location, Type: resolveSchema(child, d).Type, Required: required, Source: "openapi"})
-		schemaFields(child, p, location, depth+1, d, out)
+		schemaFields(child, p, location, depth+1, d, out, visits)
 	}
 	if s.Items != nil {
-		schemaFields(*s.Items, path+"[]", location, depth+1, d, out)
+		schemaFields(*s.Items, path+"[]", location, depth+1, d, out, visits)
 	}
 }
 

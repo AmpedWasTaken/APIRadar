@@ -2,9 +2,10 @@ package importer
 
 import (
 	"encoding/json"
-	"github.com/AmpedWasTaken/APIRadar/internal/inventory"
 	"strings"
 	"testing"
+
+	"github.com/AmpedWasTaken/APIRadar/internal/inventory"
 )
 
 func TestComponentReferences(t *testing.T) {

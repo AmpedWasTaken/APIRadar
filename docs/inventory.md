@@ -77,3 +77,5 @@ This is an early development version. Import mode does not send network requests
 ## Evidence correlation
 
 Method-less references are linked to collected methods only when the explicit origin and path match. These links do not establish which method a reference actually uses. HTTP and HAR observations can be matched against declared OpenAPI or Go path templates with matching origin and method. Origin-less records are not automatically assigned an origin. Links are recomputed from the current inventory, rather than trusted from imported derived metadata.
+
+OpenAPI schema expansion is bounded by depth, field count and a shared 20,000-node traversal budget per request/response direction per operation. Media and status traversal is deterministic. A partial imported field set is not proof of a complete schema.
