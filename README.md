@@ -6,7 +6,7 @@ APIRadar builds an evidence-backed API inventory for authorized security assessm
 ## Current features
 
 - Import HAR captures and OpenAPI 3.x JSON documents locally.
-- Inventory HTTP methods, paths, query and header names, request body fields, observed status codes and response media types.
+- Inventory HTTP methods, paths, query and header names, request body fields, observed and declared status codes, response field names/types and observed response media types.
 - Deduplicate observations by origin, method and path.
 - Keep observed and declared evidence separate; export deterministic JSON.
 - No third-party Go dependencies or AI services.
@@ -28,7 +28,7 @@ apiradar import --openapi openapi.json --json
 apiradar import --har capture.har --openapi openapi.json --json > apiradar.json
 ```
 
-This is an early development version. It does not send network requests. HAR paths are kept as observed and can contain sensitive identifiers; query and body values and header values are not exported. Review reports before sharing. OpenAPI paths are stored without an origin; they are not automatically merged with observed concrete URLs. External and local schema references, YAML, security requirements and response schemas are not yet resolved. Only import traffic you are authorized to inspect.
+This is an early development version. It does not send network requests. HAR paths are kept as observed and can contain sensitive identifiers; query and body values and header values are not exported. Review reports before sharing. OpenAPI paths are stored without an origin; they are not automatically merged with observed concrete URLs. Local component references, nested request and response fields, and numeric declared response codes are supported. External references, YAML, security requirements and complex schema compositions are not fully supported. Response field values are not exported. Only import traffic you are authorized to inspect.
 
 ## Roadmap
 

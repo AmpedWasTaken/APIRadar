@@ -19,6 +19,8 @@ type Endpoint struct {
 	Path string `json:"path"`
 	Evidence []string `json:"evidence"`
 	Parameters []Parameter `json:"parameters"`
+	ResponseFields []Parameter `json:"response_fields,omitempty"`
+	DeclaredStatusCodes []int `json:"declared_status_codes,omitempty"`
 	StatusCodes []int `json:"status_codes,omitempty"`
 	MediaTypes []string `json:"media_types,omitempty"`
 }
@@ -40,6 +42,12 @@ func (i *Inventory) Add(e Endpoint) {
 	for _, s := range e.Evidence {
 		current.Evidence = appendUnique(current.Evidence, s)
 	}
+	current.ResponseFields = mergeParameters(current.ResponseFields, e.ResponseFields)
+	for _, code := range e.DeclaredStatusCodes {
+		found := false
+		for _, existing := range current.DeclaredStatusCodes { if existing == code { found = true; break } }
+		if !found { current.DeclaredStatusCodes = append(current.DeclaredStatusCodes, code) }
+	}
 	for _, p := range e.Parameters {
 		found := false
 		for j := range current.Parameters {
@@ -55,6 +63,26 @@ func (i *Inventory) Add(e Endpoint) {
 	for _, m := range e.MediaTypes { current.MediaTypes = appendUnique(current.MediaTypes, m) }
 }
 
+func mergeParameters(dst, src []Parameter) []Parameter {
+	for _, p := range src {
+		found := false
+		for _, x := range dst { if x == p { found = true; break } }
+		if !found { dst = append(dst,p) }
+	}
+	return dst
+}
+
+func sortParameters(p []Parameter) {
+	sort.Slice(p, func(a,b int) bool {
+		x,y := p[a],p[b]
+		if x.In != y.In { return x.In < y.In }
+		if x.Name != y.Name { return x.Name < y.Name }
+		if x.Source != y.Source { return x.Source < y.Source }
+		if x.Type != y.Type { return x.Type < y.Type }
+		return !x.Required && y.Required
+	})
+}
+
 func appendUnique(values []string, value string) []string {
 	if value == "" { return values }
 	for _, v := range values { if v == value { return values } }
@@ -67,14 +95,9 @@ func (i *Inventory) Endpoints() []Endpoint {
 		sort.Strings(e.Evidence)
 		sort.Strings(e.MediaTypes)
 		sort.Ints(e.StatusCodes)
-		sort.Slice(e.Parameters, func(a,b int) bool {
-			x,y := e.Parameters[a],e.Parameters[b]
-			if x.In != y.In { return x.In < y.In }
-			if x.Name != y.Name { return x.Name < y.Name }
-			if x.Source != y.Source { return x.Source < y.Source }
-			if x.Type != y.Type { return x.Type < y.Type }
-			return !x.Required && y.Required
-		})
+		sort.Ints(e.DeclaredStatusCodes)
+		sortParameters(e.Parameters)
+		sortParameters(e.ResponseFields)
 		out = append(out,*e)
 	}
 	sort.Slice(out,func(a,b int) bool {
