@@ -42,6 +42,16 @@ The crawler processes new resource links until the queue is empty or a configure
 - Keep observed and declared evidence separate; export deterministic JSON.
 - No third-party Go dependencies or AI services.
 
+## Install
+
+Build and install from the repository with Go:
+
+```sh
+go install github.com/AmpedWasTaken/APIRadar/cmd/apiradar@main
+```
+
+The tag-triggered release workflow prepares Windows, Linux and macOS archives for amd64 and arm64 with SHA256 checksums. Release drafts require review before publication.
+
 ## Build
 
 Go 1.22 or newer.
@@ -110,4 +120,4 @@ Inventory field merges use indexed exact evidence records. JSON structure analys
 - Add richer discovery evidence and interactive result browsing.
 - Better path templates, schema and parameter correlation.
 - Browser capture integration and richer OpenAPI export.
-- Benchmarks, cross-platform builds and release automation.
+- Benchmark measurements and validation of packaged releases.

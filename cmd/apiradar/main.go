@@ -6,7 +6,7 @@ import (
 	"os"
 )
 
-const version = "0.1.0-dev"
+var version = "0.1.0-dev"
 
 const banner = "  (*)  APIRADAR\n  API Reconnaissance & Discovery"
 
