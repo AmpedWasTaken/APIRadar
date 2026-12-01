@@ -19,6 +19,7 @@ type Endpoint struct {
 	Path string `json:"path"`
 	Evidence []string `json:"evidence"`
 	Parameters []Parameter `json:"parameters"`
+	TemplateCandidates []string `json:"template_candidates,omitempty"`
 	ResponseFields []Parameter `json:"response_fields,omitempty"`
 	DeclaredStatusCodes []int `json:"declared_status_codes,omitempty"`
 	StatusCodes []int `json:"status_codes,omitempty"`

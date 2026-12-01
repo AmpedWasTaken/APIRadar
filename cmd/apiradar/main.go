@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"net/url"
+	"strings"
 	"github.com/AmpedWasTaken/APIRadar/internal/importer"
 	"github.com/AmpedWasTaken/APIRadar/internal/inventory"
 )
@@ -23,7 +25,7 @@ func main() {
 
 func run(args []string,out,stderr io.Writer) error {
 	if len(args)==0 || args[0]=="help" || args[0]=="--help" {
-		fmt.Fprintln(out,"  (*)  APIRADAR\n  API Reconnaissance & Discovery\n\nUsage:\n  apiradar import --har capture.har [--openapi spec.json] [--json]\n  apiradar version")
+		fmt.Fprintln(out,"  (*)  APIRADAR\n  API Reconnaissance & Discovery\n\nUsage:\n  apiradar import --har capture.har [--openapi spec.json] [--spec-origin URL] [--details] [--json]\n  apiradar version")
 		return nil
 	}
 	switch args[0] {
@@ -34,16 +36,38 @@ func run(args []string,out,stderr io.Writer) error {
 		har:=fs.String("har","","HAR capture")
 		spec:=fs.String("openapi","","OpenAPI 3.x JSON document")
 		asJSON:=fs.Bool("json",false,"write JSON inventory to stdout")
+		details:=fs.Bool("details",false,"show field and evidence details")
+		origin:=fs.String("spec-origin","","explicit HTTP(S) origin for the supplied OpenAPI spec")
+		path:=fs.String("path","","filter by exact endpoint path")
+		method:=fs.String("method","","filter by HTTP method")
 		if err:=fs.Parse(args[1:]);err!=nil { if errors.Is(err,flag.ErrHelp){return nil};return err }
 		if fs.NArg()!=0 || (*har=="" && *spec=="") { return errors.New("provide --har or --openapi") }
+		if *har!="" && *har==*spec { return errors.New("HAR and OpenAPI inputs must be separate files") }
+		if *origin!="" {
+			if *spec=="" { return errors.New("--spec-origin requires --openapi") }
+			u,err:=url.Parse(*origin)
+			if err!=nil || u.Hostname()=="" || u.User!=nil || (u.Scheme!="http" && u.Scheme!="https") || (u.Path!="" && u.Path!="/") || u.RawQuery!="" || u.ForceQuery || u.Fragment!="" { return errors.New("--spec-origin must be an HTTP(S) origin without path or credentials") }
+			*origin=u.Scheme+"://"+u.Host
+		}
 		dst:=inventory.New()
 		for _,input:=range []struct{path string; parse func([]byte,*inventory.Inventory)error}{{*har,importer.HAR},{*spec,importer.OpenAPI}} {
 			if input.path=="" {continue}
 			data,err:=read(input.path)
 			if err!=nil {return err}
-			if err=input.parse(data,dst);err!=nil {return err}
+			if input.path==*spec && *origin!="" && *har!=*spec {
+				tmp:=inventory.New()
+				if err=input.parse(data,tmp);err!=nil {return err}
+				for _,e:=range tmp.Endpoints() { e.Origin=*origin;dst.Add(e) }
+			} else if err=input.parse(data,dst);err!=nil {return err}
 		}
-		endpoints:=dst.Endpoints()
+		endpoints:=inventory.LinkTemplates(dst.Endpoints())
+		filtered:=make([]inventory.Endpoint,0,len(endpoints))
+		for _,e:=range endpoints {
+			if *path!="" && e.Path!=*path { continue }
+			if *method!="" && e.Method!=strings.ToUpper(*method) { continue }
+			filtered=append(filtered,e)
+		}
+		endpoints=filtered
 		if *asJSON {
 			enc:=json.NewEncoder(out)
 			enc.SetIndent("","  ")
@@ -52,7 +76,12 @@ func run(args []string,out,stderr io.Writer) error {
 		fmt.Fprintln(out,"  (*)  APIRADAR\n  API Reconnaissance & Discovery")
 		fmt.Fprintln(out)
 		for _,e:=range endpoints {
-			fmt.Fprintf(out,"  %-7s %s%s  [%d parameters]\n",e.Method,e.Origin,e.Path,len(e.Parameters))
+			fmt.Fprintf(out,"  %-7s %q  [%d parameters, %d response fields]\n",e.Method,e.Origin+e.Path,len(e.Parameters),len(e.ResponseFields))
+			if *details {
+				fmt.Fprintf(out,"    evidence: %q\n",e.Evidence)
+				for _,p:=range append(append([]inventory.Parameter{},e.Parameters...),e.ResponseFields...) { fmt.Fprintf(out,"    %-9q %q %q (%q)\n",p.In,p.Name,p.Type,p.Source) }
+				for _,p:=range e.TemplateCandidates { fmt.Fprintf(out,"    template candidate: %q\n",p) }
+			}
 		}
 		fmt.Fprintf(out,"\n  %d endpoints\n",len(endpoints))
 		return nil
