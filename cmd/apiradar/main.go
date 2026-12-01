@@ -33,6 +33,8 @@ func run(args []string, out, stderr io.Writer) error {
 	case "version", "--version":
 		fmt.Fprintln(out, version)
 		return nil
+	case "inspect", "stats", "diff":
+		return reportCommand(args[0], args[1:], out, stderr)
 	case "scan":
 		return scanCommand(args[1:], out, stderr)
 	case "import":
@@ -51,6 +53,9 @@ func printHelp(out io.Writer) {
   Commands
     scan       Discover API references from an authorized URL
     import     Read HAR captures or OpenAPI documents
+    inspect    Inspect a saved API inventory
+    stats      Summarize a saved inventory
+    diff       Compare saved inventories
     version    Print the installed version
     help       Show command help
 

@@ -62,6 +62,17 @@ This is an early development version. Import mode does not send network requests
 
 Use `--path /api/items` to filter to an exact path. `--json` exports the full structured result.
 
+## Saved inventories
+
+```sh
+apiradar scan --url https://example.test --authorized --json > inventory.json
+apiradar inspect --file inventory.json --path /api/items
+apiradar stats --file inventory.json
+apiradar diff --before previous.json --after inventory.json --json
+```
+
+These commands work offline. A removed inventory entry does not prove a server route was removed; discovery coverage can differ between scans. Statistics count evidence records rather than unique logical parameters.
+
 ## Roadmap
 
 - Improve HTML and JavaScript parsing and coverage.
