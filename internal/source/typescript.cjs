@@ -81,10 +81,17 @@ function isClient(node, checker, name) {
 }
 
 function typeLabel(type) {
+  if (type.isUnion()) {
+    const labels = type.types.map(typeLabel);
+    if (labels.some(label => !label)) return "";
+    return [...new Set(labels)].sort().join("|");
+  }
   if (type.flags & ts.TypeFlags.StringLike) return "string";
   if (type.flags & ts.TypeFlags.NumberLike) return "number";
   if (type.flags & ts.TypeFlags.BooleanLike) return "boolean";
   if (type.flags & ts.TypeFlags.Null) return "null";
+  if (type.flags & ts.TypeFlags.Undefined) return "undefined";
+  if (type.flags & ts.TypeFlags.Object) return "object";
   return "";
 }
 
@@ -94,17 +101,30 @@ function typedFields(node, checker, output) {
   const decl = symbol?.valueDeclaration;
   if (!decl || !ts.isVariableDeclaration(decl) || !decl.type) return;
   if (!ts.isTypeReferenceNode(decl.type) && !ts.isTypeLiteralNode(decl.type)) return;
-  const type = checker.getTypeFromTypeNode(decl.type);
-  // Only explicitly declared property signatures, not methods or runtime guesses.
-  for (const prop of checker.getPropertiesOfType(type)) {
-    if (output.length >= 256) break;
-    const field = prop.declarations?.find(d => ts.isPropertySignature(d) && d.getSourceFile() === decl.getSourceFile());
-    if (!field) continue;
-    const name = propertyName(field.name);
-    if (!name) continue;
-    const fieldType = checker.getTypeOfSymbolAtLocation(prop, field);
-    output.push({name, in: "body", type: typeLabel(fieldType), source: "script-type-reference"});
+  const active = new Set();
+  const source = decl.getSourceFile();
+  let visits = 0;
+
+  function walk(type, prefix, depth) {
+    if (depth > 8 || active.has(type) || output.length >= 256 || visits >= 1024) return;
+    if (type.isUnion()) return;
+    active.add(type);
+    for (const prop of checker.getPropertiesOfType(type)) {
+      if (output.length >= 256 || visits++ >= 1024) break;
+      const field = prop.declarations?.find(d => ts.isPropertySignature(d) && d.getSourceFile() === source);
+      if (!field) continue;
+      const name = propertyName(field.name);
+      if (!name) continue;
+      const key = prefix ? prefix + "." + name : name;
+      const fieldType = checker.getTypeOfSymbolAtLocation(prop, field);
+      const array = ts.isArrayTypeNode(field.type) || ts.isTupleTypeNode(field.type);
+      output.push({name: key, in: "body", type: array ? "array" : typeLabel(fieldType),
+        required: !field.questionToken, source: "script-type-reference"});
+      if (!array && fieldType.flags & ts.TypeFlags.Object) walk(fieldType, key, depth + 1);
+    }
+    active.delete(type);
   }
+  walk(checker.getTypeFromTypeNode(decl.type), "", 0);
 }
 
 function extract(node, checker) {

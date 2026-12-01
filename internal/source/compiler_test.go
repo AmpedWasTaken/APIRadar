@@ -65,3 +65,37 @@ func TestTypeScriptBindings(t *testing.T) {
 		}
 	}
 }
+
+func TestTypeScriptNestedTypes(t *testing.T) {
+	compiler := os.Getenv("APIRADAR_TS_COMPILER")
+	if compiler == "" {
+		t.Skip("set APIRADAR_TS_COMPILER to a trusted compiler")
+	}
+	results, err := analyzeScripts(compiler, []scriptInput{{File: "client.ts", Source: "import api from \"axios\";\ninterface Item { label: string; note?: string; nested: { count: number }; parent: Item; variant: \"red\" | \"blue\" }\nconst item: Item = {} as Item;\napi.post('/items', item);"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(results) != 1 || len(results[0].Endpoints) != 1 {
+		t.Fatalf("unexpected result: %+v", results)
+	}
+	fields := results[0].Endpoints[0].Parameters
+	if len(fields) != 6 {
+		t.Fatalf("unexpected field count: %+v", fields)
+	}
+	for _, field := range fields {
+		switch field.Name {
+		case "note":
+			if field.Required || field.Type != "string|undefined" {
+				t.Fatalf("unexpected optional field: %+v", field)
+			}
+		case "nested.count":
+			if !field.Required || field.Type != "number" {
+				t.Fatalf("unexpected nested field: %+v", field)
+			}
+		case "variant":
+			if field.Type != "string" {
+				t.Fatalf("literal values should not be exported: %+v", field)
+			}
+		}
+	}
+}
