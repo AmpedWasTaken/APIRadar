@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"slices"
+	"sort"
 	"strings"
 
 	"github.com/AmpedWasTaken/APIRadar/internal/inventory"
@@ -99,6 +100,32 @@ func reportCommand(command string, args []string, out, stderr io.Writer) error {
 			continue
 		}
 		filtered = append(filtered, e)
+	}
+	if command == "families" {
+		groups := inventory.Families(filtered)
+		if *asJSON {
+			return writeJSON(out, groups)
+		}
+		fmt.Fprintln(out, banner)
+		fmt.Fprintln(out)
+		for _, group := range groups {
+			fmt.Fprintf(out, "  %q  %q  [%d entries]\n", group.Origin, group.Family, group.Entries)
+			methods := make([]string, 0, len(group.Methods))
+			for method := range group.Methods {
+				methods = append(methods, method)
+			}
+			sort.Strings(methods)
+			for _, method := range methods {
+				fmt.Fprintf(out, "    %-9q %d\n", method, group.Methods[method])
+			}
+			fmt.Fprintf(out, "    observed %d | declared %d | inferred %d | unknown %d\n",
+				group.Evidence["observed"], group.Evidence["declared"], group.Evidence["inferred"], group.Evidence["unknown"])
+			if len(group.Versions) > 0 {
+				fmt.Fprintf(out, "    Versions: %q\n", group.Versions)
+			}
+		}
+		fmt.Fprintf(out, "\n  %d families | %d entries\n", len(groups), len(filtered))
+		return nil
 	}
 	if command == "stats" {
 		return writeJSON(out, inventory.Stats(filtered))
