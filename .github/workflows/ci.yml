@@ -38,4 +38,4 @@ jobs:
         shell: bash
         run: |
           npm install --prefix "$RUNNER_TEMP/apiradar-ts" --ignore-scripts --no-audit --no-fund typescript@5.9.3
-          APIRADAR_TS_COMPILER="$RUNNER_TEMP/apiradar-ts/node_modules/typescript/lib/typescript.js" go test ./internal/source -run TestTypeScriptCompiler -v
+          APIRADAR_TS_COMPILER="$RUNNER_TEMP/apiradar-ts/node_modules/typescript/lib/typescript.js" go test ./internal/source -run TestTypeScript -v

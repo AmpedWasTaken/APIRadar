@@ -34,15 +34,15 @@ type scriptOutput struct {
 }
 
 type boundedBuffer struct {
-	bytes.Buffer
+	buf   bytes.Buffer
 	limit int
 }
 
 func (b *boundedBuffer) Write(p []byte) (int, error) {
-	if len(p) > b.limit-b.Len() {
+	if len(p) > b.limit-b.buf.Len() {
 		return 0, errors.New("AST output exceeds limit")
 	}
-	return b.Buffer.Write(p)
+	return b.buf.Write(p)
 }
 
 func analyzeScripts(compiler string, inputs []scriptInput) ([]scriptOutput, error) {
@@ -75,7 +75,7 @@ func analyzeScripts(compiler string, inputs []scriptInput) ([]scriptOutput, erro
 		return nil, fmt.Errorf("TypeScript AST worker failed: %w", err)
 	}
 	var results []scriptOutput
-	if err := json.Unmarshal(out.Bytes(), &results); err != nil || len(results) != len(inputs) {
+	if err := json.Unmarshal(out.buf.Bytes(), &results); err != nil || len(results) != len(inputs) {
 		return nil, errors.New("invalid TypeScript AST worker output")
 	}
 	return results, nil

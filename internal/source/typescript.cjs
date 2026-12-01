@@ -71,23 +71,59 @@ function fetchBody(node) {
   return undefined;
 }
 
-function extract(node, aliases) {
+function isClient(node, checker, name) {
+  if (!ts.isIdentifier(node)) return false;
+  const symbol = checker.getSymbolAtLocation(node);
+  if (!symbol) return node.text === name;
+  if (name !== "axios") return false;
+  return (symbol.declarations || []).some(decl =>
+    ts.isImportClause(decl) && !!decl.name && literal(decl.parent.moduleSpecifier) === "axios");
+}
+
+function typeLabel(type) {
+  if (type.flags & ts.TypeFlags.StringLike) return "string";
+  if (type.flags & ts.TypeFlags.NumberLike) return "number";
+  if (type.flags & ts.TypeFlags.BooleanLike) return "boolean";
+  if (type.flags & ts.TypeFlags.Null) return "null";
+  return "";
+}
+
+function typedFields(node, checker, output) {
+  if (!node || !ts.isIdentifier(node)) return;
+  const symbol = checker.getSymbolAtLocation(node);
+  const decl = symbol?.valueDeclaration;
+  if (!decl || !ts.isVariableDeclaration(decl) || !decl.type) return;
+  if (!ts.isTypeReferenceNode(decl.type) && !ts.isTypeLiteralNode(decl.type)) return;
+  const type = checker.getTypeFromTypeNode(decl.type);
+  // Only explicitly declared property signatures, not methods or runtime guesses.
+  for (const prop of checker.getPropertiesOfType(type)) {
+    if (output.length >= 256) break;
+    const field = prop.declarations?.find(d => ts.isPropertySignature(d) && d.getSourceFile() === decl.getSourceFile());
+    if (!field) continue;
+    const name = propertyName(field.name);
+    if (!name) continue;
+    const fieldType = checker.getTypeOfSymbolAtLocation(prop, field);
+    output.push({name, in: "body", type: typeLabel(fieldType), source: "script-type-reference"});
+  }
+}
+
+function extract(node, checker) {
   const args = node.arguments;
   const expr = node.expression;
   let target, method = "UNKNOWN", options, body;
-  if (ts.isIdentifier(expr) && expr.text === "fetch") {
+  if (isClient(expr, checker, "fetch")) {
     target = literal(args[0]);
     options = properties(args[1]);
     if (args.length === 1) method = "GET";
     else if (options) method = options.has("method") ? methodOf(options.get("method")) : "GET";
     body = fetchBody(options?.get("body"));
-  } else if (ts.isIdentifier(expr) && aliases.has(expr.text)) {
+  } else if (isClient(expr, checker, "axios")) {
     options = properties(args[0]);
     target = literal(options?.get("url"));
     if (options) method = options.has("method") ? methodOf(options.get("method")) : "GET";
     body = options?.get("data");
   } else if (ts.isPropertyAccessExpression(expr) &&
-      ts.isIdentifier(expr.expression) && aliases.has(expr.expression.text)) {
+      isClient(expr.expression, checker, "axios")) {
     const member = expr.name.text;
     if (member === "request") {
       options = properties(args[0]);
@@ -121,6 +157,7 @@ function extract(node, aliases) {
   objectFields(options?.get("params"), "query", fields);
   objectFields(options?.get("headers"), "header", fields);
   objectFields(body, "body", fields);
+  typedFields(body, checker, fields);
   return {method, path: route, evidence: [sourceLabel], parameters: fields};
 }
 
@@ -132,12 +169,24 @@ function analyze(file) {
   const tree = ts.createSourceFile(file.file, file.source, ts.ScriptTarget.Latest, true, scriptKind);
   const diagnostics = (tree.parseDiagnostics || []).length;
   if (diagnostics) return {diagnostics, endpoints: []};
-  const aliases = new Set(["axios"]);
-  for (const stmt of tree.statements) {
-    if (ts.isImportDeclaration(stmt) && literal(stmt.moduleSpecifier) === "axios") {
-      if (stmt.importClause?.name) aliases.add(stmt.importClause.name.text);
-    }
-  }
+  // A single-file virtual compiler host resolves local symbols and type annotations.
+  // Never resolve imports, read tsconfig, load libraries, or inspect the filesystem.
+  const options = {noLib: true, noResolve: true, allowJs: true, strictNullChecks: true,
+    target: ts.ScriptTarget.Latest, module: ts.ModuleKind.ESNext, jsx: ts.JsxEmit.Preserve};
+  const host = {
+    getSourceFile: name => name === tree.fileName ? tree : undefined,
+    getDefaultLibFileName: () => "",
+    writeFile: () => { throw new Error("emit disabled"); },
+    getCurrentDirectory: () => "",
+    getDirectories: () => [],
+    fileExists: name => name === tree.fileName,
+    readFile: name => name === tree.fileName ? file.source : undefined,
+    getCanonicalFileName: name => name,
+    useCaseSensitiveFileNames: () => true,
+    getNewLine: () => "\n"
+  };
+  const program = ts.createProgram([tree.fileName], options, host);
+  const checker = program.getTypeChecker();
   const endpoints = [];
   const stack = [tree];
   let visited = 0;
@@ -145,7 +194,7 @@ function analyze(file) {
     const node = stack.pop();
     visited++;
     if (ts.isCallExpression(node)) {
-      const entry = extract(node, aliases);
+      const entry = extract(node, checker);
       if (entry) {
         const pos = tree.getLineAndCharacterOfPosition(node.getStart(tree));
         entry.sources = [file.file + ":" + (pos.line + 1) + ":" + (pos.character + 1)];

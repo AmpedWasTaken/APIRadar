@@ -42,3 +42,26 @@ func TestTypeScriptCompiler(t *testing.T) {
 		t.Fatal("unexpected credential data")
 	}
 }
+
+func TestTypeScriptBindings(t *testing.T) {
+	compiler := os.Getenv("APIRADAR_TS_COMPILER")
+	if compiler == "" {
+		t.Skip("set APIRADAR_TS_COMPILER to a trusted compiler")
+	}
+	results, err := analyzeScripts(compiler, []scriptInput{{File: "client.ts", Source: "import api from \"axios\";\ninterface Payload { title: string; quantity: number }\nconst payload: Payload = { title: \"example\", quantity: 2 };\napi.post('/items', payload);\nfunction mock(fetch: (path: string) => void) { fetch('/not-a-request'); }\nfunction mock2(api: { get: (path: string) => void }) { api.get('/not-a-client'); }\n"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(results) != 1 || len(results[0].Endpoints) != 1 {
+		t.Fatalf("unexpected binding results: %+v", results)
+	}
+	e := results[0].Endpoints[0]
+	if e.Path != "/items" || len(e.Parameters) != 2 {
+		t.Fatalf("missing typed request fields: %+v", e)
+	}
+	for _, field := range e.Parameters {
+		if field.Source != "script-type-reference" || field.Type == "" {
+			t.Fatalf("unexpected field: %+v", field)
+		}
+	}
+}
