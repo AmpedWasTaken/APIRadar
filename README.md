@@ -49,6 +49,7 @@ Classify collected routes, recognize nested resources and group related endpoint
 | `analyze --dir <directory>` | Read local source |
 | `import --har <file>` | Import recorded traffic |
 | `inspect --file <file>` | View endpoints |
+| `explore --file <file>` | Browse results interactively |
 | `stats --file <file>` | View totals |
 | `families --file <file>` | Group resources |
 | `schemas --file <file>` | Group field structures |

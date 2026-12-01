@@ -33,6 +33,8 @@ func run(args []string, out, stderr io.Writer) error {
 	case "version", "--version":
 		fmt.Fprintln(out, version)
 		return nil
+	case "explore":
+		return exploreCommand(args[1:], out, stderr)
 	case "doctor":
 		return doctorCommand(args[1:], out, stderr)
 	case "diff":
@@ -69,6 +71,7 @@ func printHelp(out io.Writer) {
 
   Explore
     inspect    View endpoints and their evidence
+    explore    Browse a saved inventory interactively
     stats      See inventory totals
     families   Group endpoints by resource
     schemas    Group matching field structures

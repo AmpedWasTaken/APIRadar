@@ -79,3 +79,7 @@ This is an early development version. Import mode does not send network requests
 Method-less references are linked to collected methods only when the explicit origin and path match. These links do not establish which method a reference actually uses. HTTP and HAR observations can be matched against declared OpenAPI or Go path templates with matching origin and method. Origin-less records are not automatically assigned an origin. Links are recomputed from the current inventory, rather than trusted from imported derived metadata.
 
 OpenAPI schema expansion is bounded by depth, field count and a shared 20,000-node traversal budget per request/response direction per operation. Media and status traversal is deterministic. A partial imported field set is not proof of a complete schema.
+
+## Interactive explorer
+
+Run `apiradar explore --file api.json` to browse saved records offline. Enter a record number for details, `/text` to search paths, `/` to reset, `n` or `p` for paging, and `q` to quit. The explorer is line-oriented and works without terminal-specific dependencies.
