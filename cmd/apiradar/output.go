@@ -48,6 +48,12 @@ func printEndpoints(out io.Writer, endpoints []inventory.Endpoint, details bool)
 		for _, field := range endpoint.ResponseFields {
 			fmt.Fprintf(out, "    response  %q %q (%q)\n", field.Name, field.Type, field.Source)
 		}
+		if len(endpoint.RelatedMethods) > 0 {
+			fmt.Fprintf(out, "    Related methods: %q\n", endpoint.RelatedMethods)
+		}
+		if endpoint.MethodlessReference {
+			fmt.Fprintln(out, "    Related reference: method not established")
+		}
 		for _, candidate := range endpoint.TemplateCandidates {
 			fmt.Fprintf(out, "    Template: %q\n", candidate)
 		}

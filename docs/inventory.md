@@ -73,3 +73,7 @@ Export one exact origin at a time. Unknown methods and unsupported path patterns
 ## Import notes
 
 This is an early development version. Import mode does not send network requests. HAR paths are kept as observed and can contain sensitive identifiers; query and body values and header values are not exported. Review reports before sharing. OpenAPI paths are stored without an origin unless you supply --spec-origin. Exact origin/method/path matches are merged; matching full-segment path templates are reported as candidates, never automatically merged. Local component references, nested request and response fields, and numeric declared response codes are supported. External references, YAML, security requirements and complex schema compositions are not fully supported. Response field values are not exported. Only import traffic you are authorized to inspect.
+
+## Evidence correlation
+
+Method-less references are linked to collected methods only when the explicit origin and path match. These links do not establish which method a reference actually uses. HTTP and HAR observations can be matched against declared OpenAPI or Go path templates with matching origin and method. Origin-less records are not automatically assigned an origin. Links are recomputed from the current inventory, rather than trusted from imported derived metadata.

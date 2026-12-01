@@ -23,6 +23,8 @@ type Endpoint struct {
 	Sources             []string     `json:"sources,omitempty"`
 	Parameters          []Parameter  `json:"parameters"`
 	TemplateCandidates  []string     `json:"template_candidates,omitempty"`
+	RelatedMethods      []string     `json:"related_methods,omitempty"`
+	MethodlessReference bool         `json:"methodless_reference,omitempty"`
 	ResponseFields      []Parameter  `json:"response_fields,omitempty"`
 	DeclaredStatusCodes []int        `json:"declared_status_codes,omitempty"`
 	StatusCodes         []int        `json:"status_codes,omitempty"`

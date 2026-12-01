@@ -14,7 +14,7 @@ func LinkTemplates(entries []Endpoint) []Endpoint {
 	}
 	index := map[group][]string{}
 	for _, e := range entries {
-		if e.Origin == "" || !hasEvidence(e, "openapi") || !hasTemplate(e.Path) {
+		if e.Origin == "" || !(hasEvidence(e, "openapi") || hasEvidence(e, "go-source")) || !hasTemplate(e.Path) {
 			continue
 		}
 		k := group{e.Origin, e.Method, len(strings.Split(e.Path, "/"))}
@@ -22,7 +22,8 @@ func LinkTemplates(entries []Endpoint) []Endpoint {
 	}
 	for i := range entries {
 		e := &entries[i]
-		if e.Origin == "" || !hasEvidence(*e, "har") || hasTemplate(e.Path) {
+		e.TemplateCandidates = nil
+		if e.Origin == "" || !(hasEvidence(*e, "har") || hasEvidence(*e, "http")) || hasTemplate(e.Path) {
 			continue
 		}
 		k := group{e.Origin, e.Method, len(strings.Split(e.Path, "/"))}
@@ -33,6 +34,7 @@ func LinkTemplates(entries []Endpoint) []Endpoint {
 		}
 		sort.Strings(e.TemplateCandidates)
 	}
+	linkMethodReferences(entries)
 	return entries
 }
 
