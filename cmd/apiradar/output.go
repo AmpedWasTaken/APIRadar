@@ -9,7 +9,7 @@ import (
 
 func printEndpoints(out io.Writer, endpoints []inventory.Endpoint, details bool) {
 	for _, endpoint := range endpoints {
-		fmt.Fprintf(out, "  %-7s %q  [%d parameters, %d response fields]\n",
+		fmt.Fprintf(out, "  %-9q %q  [%d parameters, %d response fields]\n",
 			endpoint.Method, endpoint.Origin+endpoint.Path,
 			len(endpoint.Parameters), len(endpoint.ResponseFields))
 

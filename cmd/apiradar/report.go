@@ -35,6 +35,10 @@ func reportCommand(command string, args []string, out, stderr io.Writer) error {
 	family := flags.String("family", "", "Filter by exact route family")
 	category := flags.String("category", "", "Filter by route category")
 	asJSON := flags.Bool("json", false, "Write JSON to stdout")
+	var similar string
+	if command == "schemas" {
+		flags.StringVar(&similar, "similar", "", "Compare a schema fingerprint with other collected structures")
+	}
 	flags.Usage = func() {
 		fmt.Fprintf(stderr, "Usage: apiradar %s --file <inventory.json> [options]\n", command)
 		flags.PrintDefaults()
@@ -79,6 +83,24 @@ func reportCommand(command string, args []string, out, stderr io.Writer) error {
 	}
 	if command == "schemas" {
 		groups := inventory.Schemas(filtered)
+		if similar != "" {
+			result, err := inventory.SimilarSchemas(groups, similar)
+			if err != nil {
+				return err
+			}
+			if *asJSON {
+				return writeJSON(out, result)
+			}
+			fmt.Fprintln(out, banner)
+			fmt.Fprintf(out, "\n  Similar field structures (%s)\n", result.Direction)
+			for _, match := range result.Matches {
+				fmt.Fprintf(out, "  %s  %5.1f%% name overlap | %d/%d comparable types match\n",
+					match.Fingerprint[:12], match.NameScore*100, match.TypeMatches, match.TypedFields)
+			}
+			fmt.Fprintf(out, "\n  %d compared | %d shown | %d additional matches\n", result.Compared, len(result.Matches), result.More)
+			fmt.Fprintln(out, "  Similarity is not proof of API compatibility.")
+			return nil
+		}
 		if *asJSON {
 			return writeJSON(out, groups)
 		}

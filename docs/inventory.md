@@ -83,3 +83,7 @@ OpenAPI schema expansion is bounded by depth, field count and a shared 20,000-no
 ## Interactive explorer
 
 Run `apiradar explore --file api.json` to browse saved records offline. Enter a record number for details, `/text` to search paths, `/` to reset, `n` or `p` for paging, and `q` to quit. The explorer is line-oriented and works without terminal-specific dependencies.
+
+## Compare field structures
+
+Use `apiradar schemas --file api.json` to list fingerprints, then `apiradar schemas --file api.json --similar <fingerprint>` to compare one structure with the other structures of the same direction. Use the full fingerprint or its unique 12-character prefix. The name score is the number of shared names divided by the union of names. Type matches count exact recorded type sets only for shared fields with types on both sides. The report displays the top 20 nonzero overlaps and supports `--json`. It does not assert schema compatibility.
