@@ -8,6 +8,15 @@
 
 APIRadar builds an evidence-backed API inventory for authorized security assessments.
 
+## Usage
+
+```sh
+apiradar scan --url https://example.test --authorized
+apiradar scan --url https://example.test --authorized --details --json
+```
+
+The scan follows same-origin HTML links and script resources, recognizes JSON responses and reports API-looking resource references as candidates. It only sends GET requests, does not follow redirects or query-bearing links, and does not probe candidate paths. Defaults: 4 workers, 100 requests, depth 3. Use `--workers`, `--max-pages`, and `--depth` to adjust the bounds. Only scan authorized environments; GET requests can still have side effects on improperly designed servers. A scan is not an exhaustive API inventory.
+
 ## Current features
 
 - Import HAR captures and OpenAPI 3.x JSON documents locally.
@@ -33,7 +42,7 @@ apiradar import --openapi openapi.json --json
 apiradar import --har capture.har --openapi openapi.json --json > apiradar.json
 ```
 
-This is an early development version. It does not send network requests. HAR paths are kept as observed and can contain sensitive identifiers; query and body values and header values are not exported. Review reports before sharing. OpenAPI paths are stored without an origin unless you supply --spec-origin. Exact origin/method/path matches are merged; matching full-segment path templates are reported as candidates, never automatically merged. Local component references, nested request and response fields, and numeric declared response codes are supported. External references, YAML, security requirements and complex schema compositions are not fully supported. Response field values are not exported. Only import traffic you are authorized to inspect.
+This is an early development version. Import mode does not send network requests. HAR paths are kept as observed and can contain sensitive identifiers; query and body values and header values are not exported. Review reports before sharing. OpenAPI paths are stored without an origin unless you supply --spec-origin. Exact origin/method/path matches are merged; matching full-segment path templates are reported as candidates, never automatically merged. Local component references, nested request and response fields, and numeric declared response codes are supported. External references, YAML, security requirements and complex schema compositions are not fully supported. Response field values are not exported. Only import traffic you are authorized to inspect.
 
 ## Inspect a capture
 
@@ -43,8 +52,8 @@ Use `--path /api/items` to filter to an exact path. `--json` exports the full st
 
 ## Roadmap
 
-- Explicit scope and bounded, non-mutating live discovery.
-- Static analysis of application-provided route references.
+- Improve HTML and JavaScript parsing and coverage.
+- Add richer discovery evidence and progress reporting.
 - Better path templates, schema and parameter correlation.
 - Browser capture integration and OpenAPI export.
 - Benchmarks, cross-platform builds and release automation.

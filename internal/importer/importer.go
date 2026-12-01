@@ -234,3 +234,16 @@ func schemaFields(s schema,path,location string,depth int,d document,out *[]inve
 	}
 	if s.Items!=nil { schemaFields(*s.Items,path+"[]",location,depth+1,d,out) }
 }
+
+ // JSONFields returns structural field names and types, never field values.
+func JSONFields(data []byte) []inventory.Parameter {
+	var value any
+	d:=json.NewDecoder(strings.NewReader(string(data)))
+	d.UseNumber()
+	if d.Decode(&value)!=nil {return nil}
+	var result []inventory.Parameter
+	fields(value,"",0,func(n,t string){
+		if len(result)<10000 {result=append(result,inventory.Parameter{Name:n,In:"response",Type:t,Source:"http"})}
+	})
+	return result
+}

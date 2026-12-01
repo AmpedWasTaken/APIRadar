@@ -1,0 +1,151 @@
+package crawl
+
+import (
+	"context"
+	"fmt"
+	"html"
+	"io"
+	"mime"
+	"net/http"
+	"net/url"
+	"regexp"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/AmpedWasTaken/APIRadar/internal/importer"
+	"github.com/AmpedWasTaken/APIRadar/internal/inventory"
+)
+
+type Config struct {
+	URL string
+	Authorized bool
+	Workers int
+	MaxPages int
+	MaxDepth int
+}
+
+type Result struct {
+	Endpoints []inventory.Endpoint `json:"endpoints"`
+	Requests int `json:"requests"`
+	Errors int `json:"errors"`
+	Truncated bool `json:"truncated"`
+}
+
+type task struct { u *url.URL; depth int }
+type page struct { endpoints []inventory.Endpoint; links []*url.URL; failed bool; truncated bool }
+
+const maxBody = 2 << 20
+
+// Limited extraction of quoted HTML links, not a complete HTML parser.
+var attrs=regexp.MustCompile("(?is)<(?:a|link|script)\\b[^>]*?\\s(?:href|src)\\s*=\\s*(?:\"([^\"]*)\"|'([^']*)')")
+var references=regexp.MustCompile("(?i)[\"'\x60]((?:/api/|/api\\b|/graphql\\b)[a-z0-9_./{}-]*)[\"'\x60]")
+
+func Scan(ctx context.Context,c Config)(Result,error) {
+	out:=Result{Endpoints:[]inventory.Endpoint{}}
+	if !c.Authorized {return out,fmt.Errorf("confirm authorization with --authorized")}
+	if c.Workers<1 || c.Workers>8 || c.MaxPages<1 || c.MaxPages>500 || c.MaxDepth<0 || c.MaxDepth>5 {return out,fmt.Errorf("invalid crawl limits")}
+	root,err:=url.Parse(c.URL)
+	if err!=nil || !valid(root) {return out,fmt.Errorf("expected HTTP(S) URL without credentials")}
+	root=clean(root)
+	client:=&http.Client{Timeout:8*time.Second,CheckRedirect:func(*http.Request,[]*http.Request)error{return http.ErrUseLastResponse}}
+	dst:=inventory.New()
+	seen:=map[string]bool{root.String():true}
+	queue:=[]task{{root,0}}
+	for len(queue)>0 {
+		if ctx.Err()!=nil {out.Truncated=true;break}
+		n:=c.Workers
+		if n>len(queue) {n=len(queue)}
+		batch:=queue[:n]
+		queue=queue[n:]
+		pages:=make([]page,n)
+		var wg sync.WaitGroup
+		for i,t:=range batch {
+			wg.Add(1)
+			go func(i int,t task){defer wg.Done();pages[i]=fetch(ctx,client,root,t.u)}(i,t)
+		}
+		wg.Wait()
+		out.Requests+=n
+		for i,p:=range pages {
+			if p.failed {out.Errors++}
+			if p.truncated {out.Truncated=true}
+			for _,e:=range p.endpoints {dst.Add(e)}
+			for _,u:=range p.links {
+				if seen[u.String()] {continue}
+				if batch[i].depth>=c.MaxDepth || len(seen)>=c.MaxPages {out.Truncated=true;continue}
+				seen[u.String()]=true
+				queue=append(queue,task{u,batch[i].depth+1})
+			}
+		}
+		// Pace batches, including when a server responds immediately.
+		if len(queue)>0 {
+			select {case <-ctx.Done():out.Truncated=true;case <-time.After(200*time.Millisecond):}
+		}
+	}
+	entries:=dst.Endpoints()
+	observed:=map[[2]string]bool{}
+	for _,e:=range entries {if e.Method=="GET" {observed[[2]string{e.Origin,e.Path}]=true}}
+	for _,e:=range entries {if e.Method=="UNKNOWN" && observed[[2]string{e.Origin,e.Path}] {continue};out.Endpoints=append(out.Endpoints,e)}
+	out.Endpoints=inventory.LinkTemplates(out.Endpoints)
+	return out,nil
+}
+
+func valid(u *url.URL)bool {
+	return u!=nil && (u.Scheme=="http"||u.Scheme=="https") && u.Hostname()!="" && u.User==nil
+}
+func clean(u *url.URL)*url.URL {
+	v:=*u
+	v.Fragment="";v.RawFragment="";v.RawQuery="";v.ForceQuery=false
+	if v.Path=="" {v.Path="/"}
+	return &v
+}
+func sameOrigin(a,b *url.URL)bool {
+	return a.Scheme==b.Scheme && strings.EqualFold(a.Host,b.Host)
+}
+func origin(u *url.URL)string{return u.Scheme+"://"+u.Host}
+
+func fetch(ctx context.Context,client *http.Client,root,u *url.URL)page {
+	var p page
+	req,err:=http.NewRequestWithContext(ctx,http.MethodGet,u.String(),nil)
+	if err!=nil {p.failed=true;return p}
+	req.Header.Set("User-Agent","APIRadar/0.1")
+	resp,err:=client.Do(req)
+	if err!=nil {p.failed=true;return p}
+	defer resp.Body.Close()
+	if resp.StatusCode==429 || resp.StatusCode>=500 {p.failed=true;return p}
+	data,err:=io.ReadAll(io.LimitReader(resp.Body,maxBody+1))
+	if err!=nil {p.failed=true;return p}
+	if len(data)>maxBody {p.truncated=true;return p}
+	kind,_,_:=mime.ParseMediaType(resp.Header.Get("Content-Type"))
+	kind=strings.ToLower(kind)
+	if kind=="application/json" || strings.HasSuffix(kind,"+json") {
+		e:=inventory.Endpoint{Origin:origin(u),Method:"GET",Path:u.EscapedPath(),Evidence:[]string{"http"},StatusCodes:[]int{resp.StatusCode},MediaTypes:[]string{kind},ResponseFields:importer.JSONFields(data)}
+		p.endpoints=append(p.endpoints,e)
+		if resp.StatusCode>=200 && resp.StatusCode<300 {
+			spec:=inventory.New()
+			if importer.OpenAPI(data,spec)==nil {
+				for _,declared:=range spec.Endpoints() {
+					// The hosting origin does not prove the API server origin.
+					p.endpoints=append(p.endpoints,declared)
+				}
+			}
+		}
+	}
+	if resp.StatusCode<200 || resp.StatusCode>=300 {return p}
+	if kind=="text/html" {
+		for _,m:=range attrs.FindAllStringSubmatch(string(data),5000) {
+			raw:=m[1];if raw=="" {raw=m[2]}
+			ref,err:=url.Parse(html.UnescapeString(raw))
+			if err!=nil || ref.RawQuery!="" || ref.ForceQuery {continue}
+			v:=u.ResolveReference(ref)
+			if valid(v)&&sameOrigin(root,v) {p.links=append(p.links,clean(v))}
+		}
+	}
+	if kind=="text/html" || kind=="application/javascript" || kind=="text/javascript" {
+		for _,m:=range references.FindAllStringSubmatch(string(data),5000) {
+			// A string literal is a candidate, not an observed HTTP operation.
+			p.endpoints=append(p.endpoints,inventory.Endpoint{Origin:origin(u),Method:"UNKNOWN",Path:m[1],Evidence:[]string{"resource-reference"}})
+		}
+	}
+	return p
+}

@@ -25,11 +25,12 @@ func main() {
 
 func run(args []string,out,stderr io.Writer) error {
 	if len(args)==0 || args[0]=="help" || args[0]=="--help" {
-		fmt.Fprintln(out,"  (*)  APIRADAR\n  API Reconnaissance & Discovery\n\nUsage:\n  apiradar import --har capture.har [--openapi spec.json] [--spec-origin URL] [--details] [--json]\n  apiradar version")
+		fmt.Fprintln(out,"  (*)  APIRADAR\n  API Reconnaissance & Discovery\n\nUsage:\n  apiradar scan --url https://example.test --authorized [--json]\n  apiradar import --har capture.har [--openapi spec.json] [--spec-origin URL] [--details] [--json]\n  apiradar version")
 		return nil
 	}
 	switch args[0] {
 	case "version","--version": fmt.Fprintln(out,version);return nil
+	case "scan": return scanCommand(args[1:],out,stderr)
 	case "import":
 		fs:=flag.NewFlagSet("import",flag.ContinueOnError)
 		fs.SetOutput(stderr)
