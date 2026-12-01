@@ -21,8 +21,8 @@ func analyzeCommand(args []string, out, stderr io.Writer) error {
 	save := flags.String("out", "", "Save JSON inventory to a new file")
 	asJSON := flags.Bool("json", false, "Write JSON to stdout")
 	flags.Usage = func() {
-		fmt.Fprintln(stderr, "Usage: apiradar analyze <directory> [options]")
-		fmt.Fprintln(stderr, "Example: apiradar analyze ./app --out source.json")
+		fmt.Fprintln(stderr, "Usage: apiradar analyze --dir <directory> [options]")
+		fmt.Fprintln(stderr, "Example: apiradar analyze --dir ./app --out source.json")
 		flags.PrintDefaults()
 	}
 	if err := flags.Parse(args); err != nil {
@@ -32,7 +32,7 @@ func analyzeCommand(args []string, out, stderr io.Writer) error {
 		return err
 	}
 	if *dir == "" || flags.NArg() != 0 {
-		return errors.New("provide a local directory: apiradar analyze <directory>")
+		return errors.New("provide a local directory: apiradar analyze --dir <directory>")
 	}
 	if *asJSON && *save != "" {
 		return errors.New("choose --json for stdout or --out for a file")

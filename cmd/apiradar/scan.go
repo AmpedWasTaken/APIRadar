@@ -33,8 +33,8 @@ func scanCommand(args []string, out, stderr io.Writer) error {
 	quiet := flags.Bool("quiet", false, "Suppress live progress on stderr")
 
 	flags.Usage = func() {
-		fmt.Fprintln(stderr, "Usage: apiradar scan <url> --authorized [options]")
-		fmt.Fprintln(stderr, "Example: apiradar scan https://example.test --authorized --out api.json")
+		fmt.Fprintln(stderr, "Usage: apiradar scan --url <url> --authorized [options]")
+		fmt.Fprintln(stderr, "Example: apiradar scan --url https://example.test --authorized --out api.json")
 		flags.PrintDefaults()
 	}
 
@@ -45,7 +45,7 @@ func scanCommand(args []string, out, stderr io.Writer) error {
 		return err
 	}
 	if flags.NArg() != 0 || *target == "" {
-		return errors.New("provide a URL: apiradar scan <url> --authorized")
+		return errors.New("provide a URL: apiradar scan --url <url> --authorized")
 	}
 
 	if !*authorized {

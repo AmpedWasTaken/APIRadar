@@ -56,9 +56,9 @@ func printHelp(out io.Writer) {
 	fmt.Fprintln(out, banner)
 	fmt.Fprintln(out, `
   Quick start
-    apiradar scan https://example.test --authorized --out api.json
-    apiradar analyze ./app --out source.json
-    apiradar inspect api.json
+    apiradar scan --url https://example.test --authorized --out api.json
+    apiradar analyze --dir ./app --out source.json
+    apiradar inspect --file api.json
 
   Collect
     scan       Discover API references from an authorized URL
@@ -81,5 +81,6 @@ func printHelp(out io.Writer) {
     help       Show command help
 
   Run apiradar help <command> for examples and options.
+  Named input flags or positional shortcuts are supported.
   Use --json for machine-readable output.`)
 }

@@ -21,7 +21,7 @@ func diffCommand(args []string, out, stderr io.Writer) error {
 	after := flags.String("after", "", "Current inventory")
 	asJSON := flags.Bool("json", false, "Write JSON to stdout")
 	flags.Usage = func() {
-		fmt.Fprintln(stderr, "Usage: apiradar diff old.json new.json [options]")
+		fmt.Fprintln(stderr, "Usage: apiradar diff --before old.json --after new.json [options]")
 		flags.PrintDefaults()
 	}
 	if err := flags.Parse(args); err != nil {
@@ -31,7 +31,7 @@ func diffCommand(args []string, out, stderr io.Writer) error {
 		return err
 	}
 	if *before == "" || *after == "" || flags.NArg() != 0 {
-		return errors.New("provide two inventories: apiradar diff old.json new.json")
+		return errors.New("provide two inventories: apiradar diff --before old.json --after new.json")
 	}
 
 	a, err := loadReport(*before)

@@ -36,7 +36,7 @@ func reportCommand(command string, args []string, out, stderr io.Writer) error {
 	category := flags.String("category", "", "Filter by route category")
 	asJSON := flags.Bool("json", false, "Write JSON to stdout")
 	flags.Usage = func() {
-		fmt.Fprintf(stderr, "Usage: apiradar %s <inventory.json> [options]\n", command)
+		fmt.Fprintf(stderr, "Usage: apiradar %s --file <inventory.json> [options]\n", command)
 		flags.PrintDefaults()
 	}
 	if err := flags.Parse(args); err != nil {
@@ -46,7 +46,7 @@ func reportCommand(command string, args []string, out, stderr io.Writer) error {
 		return err
 	}
 	if *file == "" || flags.NArg() != 0 {
-		return fmt.Errorf("provide a saved inventory: apiradar %s <inventory.json>", command)
+		return fmt.Errorf("provide a saved inventory: apiradar %s --file <inventory.json>", command)
 	}
 
 	switch *class {

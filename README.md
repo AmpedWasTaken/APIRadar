@@ -17,11 +17,11 @@ go install github.com/AmpedWasTaken/APIRadar/cmd/apiradar@main
 ## Quick start
 
 ```sh
-apiradar scan https://example.test --authorized --out api.json
-apiradar inspect api.json
+apiradar scan --url https://example.test --authorized --out api.json
+apiradar inspect --file api.json
 ```
 
-Analyze a local project with `apiradar analyze ./app`, or import a capture with `apiradar import --har capture.har`. Use `--out` to save a report and `--json` for JSON on stdout.
+Analyze a local project with `apiradar analyze --dir ./app`, or import a capture with `apiradar import --har capture.har`. Use `--out` to save a report and `--json` for JSON on stdout.
 
 ## Compositional route analysis
 
@@ -45,16 +45,16 @@ Classify collected routes, recognize nested resources and group related endpoint
 
 | Command | What it does |
 | --- | --- |
-| `scan <url> --authorized` | Collect API references |
-| `analyze <directory>` | Read local source |
+| `scan --url <url> --authorized` | Collect API references |
+| `analyze --dir <directory>` | Read local source |
 | `import --har <file>` | Import recorded traffic |
-| `inspect <file>` | View endpoints |
-| `stats <file>` | View totals |
-| `families <file>` | Group resources |
-| `schemas <file>` | Group field structures |
+| `inspect --file <file>` | View endpoints |
+| `stats --file <file>` | View totals |
+| `families --file <file>` | Group resources |
+| `schemas --file <file>` | Group field structures |
 | `diff` / `merge` / `export` | Manage inventories |
 
-Run `apiradar help <command>` for examples and options.
+Run `apiradar help <command>` for examples and options. Positional inputs are also supported as shortcuts.
 
 ## Documentation
 
