@@ -12,6 +12,7 @@ type RouteProfile struct {
 	Actions    []string `json:"actions,omitempty"`
 	Shape      []string `json:"shape,omitempty"`
 	Family     string   `json:"family,omitempty"`
+	Operation  string   `json:"operation,omitempty"`
 }
 
 var identifierSegment = regexp.MustCompile(`^(?:[0-9]+|[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$`)
@@ -37,7 +38,7 @@ func DescribePath(path string) RouteProfile {
 		case identifierSegment.MatchString(raw) || namedSegment.MatchString(raw):
 			profile.Shape = append(profile.Shape, "identifier")
 		default:
-			if resource, ok := resourceSegments[segment]; ok {
+			if resource, ok := lookupResource(segment); ok {
 				profile.Categories = appendUnique(profile.Categories, resource.category)
 				profile.Resources = append(profile.Resources, resource.resource)
 				profile.Shape = append(profile.Shape, "resource")
@@ -55,6 +56,29 @@ func DescribePath(path string) RouteProfile {
 	profile.Categories = sortedCategories(profile.Categories)
 	if len(profile.Resources) > 0 {
 		profile.Family = strings.Join(profile.Resources, " > ")
+	}
+	return profile
+}
+
+// DescribeEndpoint adds a conventional HTTP operation label to a path profile.
+// This label is descriptive, not a claim about actual handler behavior.
+func DescribeEndpoint(method, path string) RouteProfile {
+	profile := DescribePath(path)
+	switch strings.ToUpper(method) {
+	case "GET":
+		profile.Operation = "read"
+	case "HEAD":
+		profile.Operation = "metadata"
+	case "POST":
+		profile.Operation = "submit"
+	case "PUT":
+		profile.Operation = "replace"
+	case "PATCH":
+		profile.Operation = "modify"
+	case "DELETE":
+		profile.Operation = "delete"
+	case "OPTIONS":
+		profile.Operation = "options"
 	}
 	return profile
 }

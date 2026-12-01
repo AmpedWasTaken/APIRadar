@@ -23,6 +23,9 @@ func printEndpoints(out io.Writer, endpoints []inventory.Endpoint, details bool)
 		if endpoint.RouteProfile.Family != "" {
 			fmt.Fprintf(out, "    Family:   %q\n", endpoint.RouteProfile.Family)
 		}
+		if endpoint.RouteProfile.Operation != "" {
+			fmt.Fprintf(out, "    Operation: %q\n", endpoint.RouteProfile.Operation)
+		}
 		if len(endpoint.RouteProfile.Actions) > 0 {
 			fmt.Fprintf(out, "    Actions:  %q\n", endpoint.RouteProfile.Actions)
 		}

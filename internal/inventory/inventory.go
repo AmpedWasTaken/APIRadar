@@ -153,7 +153,7 @@ func (i *Inventory) Endpoints() []Endpoint {
 	out := make([]Endpoint, 0, len(i.entries))
 	for _, current := range i.entries {
 		e := current.endpoint
-		e.RouteProfile = DescribePath(e.Path)
+		e.RouteProfile = DescribeEndpoint(e.Method, e.Path)
 		e.RouteCategories = e.RouteProfile.Categories
 		e.EvidenceClass = ClassifyEvidence(e.Evidence)
 		e.Evidence = slices.Clone(e.Evidence)
