@@ -4,13 +4,17 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
-	"github.com/AmpedWasTaken/APIRadar/internal/inventory"
 	"net/url"
 	"strconv"
 	"strings"
+
+	"github.com/AmpedWasTaken/APIRadar/internal/inventory"
 )
 
-type namedValue struct{ Name string }
+type namedValue struct {
+	Name  string
+	Value string
+}
 type harRequest struct {
 	Method      string
 	URL         string
@@ -68,6 +72,12 @@ func HAR(data []byte, dst *inventory.Inventory) error {
 		}
 		for _, h := range r.Headers {
 			add(strings.ToLower(h.Name), "header", "")
+			if indicator := authIndicator(h.Name, h.Value); indicator != "" {
+				e.AuthIndicators = append(e.AuthIndicators, indicator)
+			}
+		}
+		if mediaType := safeMediaType(r.PostData.MimeType); mediaType != "" {
+			e.RequestMediaTypes = []string{mediaType}
 		}
 		for _, p := range r.PostData.Params {
 			add(p.Name, "body", "")
@@ -292,7 +302,10 @@ func OpenAPI(data []byte, dst *inventory.Inventory) error {
 				e.Parameters = append(e.Parameters, inventory.Parameter{Name: p.Name, In: p.In, Type: resolveSchema(p.Schema, doc).Type, Required: p.Required, Source: "openapi"})
 			}
 			request := resolveBody(op.RequestBody, "requestBodies", doc.Components.RequestBodies)
-			for _, c := range request.Content {
+			for mediaType, c := range request.Content {
+				if mediaType = safeMediaType(mediaType); mediaType != "" {
+					e.RequestMediaTypes = append(e.RequestMediaTypes, mediaType)
+				}
 				schemaFields(c.Schema, "", "body", 0, doc, &e.Parameters)
 			}
 			for code, response := range op.Responses {

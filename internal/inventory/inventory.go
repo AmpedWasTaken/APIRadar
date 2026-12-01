@@ -25,6 +25,8 @@ type Endpoint struct {
 	DeclaredStatusCodes []int       `json:"declared_status_codes,omitempty"`
 	StatusCodes         []int       `json:"status_codes,omitempty"`
 	MediaTypes          []string    `json:"media_types,omitempty"`
+	RequestMediaTypes   []string    `json:"request_media_types,omitempty"`
+	AuthIndicators      []string    `json:"auth_indicators,omitempty"`
 }
 
 type Inventory struct {
@@ -84,6 +86,12 @@ func (i *Inventory) Add(e Endpoint) {
 			current.StatusCodes = append(current.StatusCodes, code)
 		}
 	}
+	for _, indicator := range e.AuthIndicators {
+		current.AuthIndicators = appendUnique(current.AuthIndicators, indicator)
+	}
+	for _, m := range e.RequestMediaTypes {
+		current.RequestMediaTypes = appendUnique(current.RequestMediaTypes, m)
+	}
 	for _, m := range e.MediaTypes {
 		current.MediaTypes = appendUnique(current.MediaTypes, m)
 	}
@@ -142,6 +150,8 @@ func (i *Inventory) Endpoints() []Endpoint {
 		sort.Strings(e.Evidence)
 		sort.Strings(e.Sources)
 		sort.Strings(e.MediaTypes)
+		sort.Strings(e.RequestMediaTypes)
+		sort.Strings(e.AuthIndicators)
 		sort.Ints(e.StatusCodes)
 		sort.Ints(e.DeclaredStatusCodes)
 		sortParameters(e.Parameters)

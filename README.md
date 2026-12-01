@@ -33,6 +33,7 @@ The crawler processes new resource links until the queue is empty or a configure
 
 - Import HAR captures and OpenAPI 3.x JSON documents locally.
 - Inventory HTTP methods, paths, query and header names, request body fields, observed and declared status codes, response field names/types and observed response media types.
+- Record request media types and fixed authentication-header indicators from HAR captures without exporting credentials. These indicators do not establish that authentication is required or accepted.
 - Deduplicate observations by origin, method and path.
 - Keep observed and declared evidence separate; export deterministic JSON.
 - No third-party Go dependencies or AI services.

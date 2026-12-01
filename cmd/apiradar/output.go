@@ -17,6 +17,12 @@ func printEndpoints(out io.Writer, endpoints []inventory.Endpoint, details bool)
 			continue
 		}
 		fmt.Fprintf(out, "    Evidence: %q\n", endpoint.Evidence)
+		for _, indicator := range endpoint.AuthIndicators {
+			fmt.Fprintf(out, "    Auth:     %q\n", indicator)
+		}
+		for _, mediaType := range endpoint.RequestMediaTypes {
+			fmt.Fprintf(out, "    Request:  %q\n", mediaType)
+		}
 		for _, source := range endpoint.Sources {
 			fmt.Fprintf(out, "    Source:   %q\n", source)
 		}
