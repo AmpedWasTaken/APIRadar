@@ -9,7 +9,7 @@
 - Record request media types and fixed authentication-header indicators from HAR captures without exporting credentials. These indicators do not establish that authentication is required or accepted.
 - Deduplicate observations by origin, method and path.
 - Keep observed and declared evidence separate; export deterministic JSON.
-- No third-party Go dependencies or AI services.
+- No AI services; HTML parsing uses the Go x/net tokenizer.
 
 ## Inspect a capture
 

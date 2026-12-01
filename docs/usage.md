@@ -20,7 +20,7 @@ apiradar scan --url https://example.test --authorized
 apiradar scan --url https://example.test --authorized --details --json
 ```
 
-The scan follows same-origin HTML links, JavaScript imports, CSS imports and referenced static JSON/JS/CSS resources recursively. It recognizes JSON responses and reports API-looking literals as candidates with source paths and query parameter names. Dynamic code execution and unlinked server files are not covered. It only sends GET requests, does not follow redirects or query-bearing links, and does not probe candidate paths. Defaults: 4 workers, 100 requests, depth 3. Use `--workers`, `--max-pages`, and `--depth` to adjust the bounds. Only scan authorized environments; GET requests can still have side effects on improperly designed servers. A scan is not an exhaustive API inventory.
+The scan uses an HTML5 tokenizer for link attributes and follows same-origin HTML links, JavaScript imports, CSS imports and referenced static JSON/JS/CSS resources recursively. It recognizes JSON responses and reports API-looking literals as candidates with source paths and query parameter names. Dynamic code execution and unlinked server files are not covered. It only sends GET requests, does not follow redirects or query-bearing links, and does not probe candidate paths. Defaults: 4 workers, 100 requests, depth 3. Use `--workers`, `--max-pages`, and `--depth` to adjust the bounds. Only scan authorized environments; GET requests can still have side effects on improperly designed servers. A scan is not an exhaustive API inventory.
 
 ## Scan progress
 

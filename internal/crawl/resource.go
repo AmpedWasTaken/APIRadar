@@ -12,7 +12,6 @@ import (
 
 const maxMatches = 5000
 
-var htmlLinks = regexp.MustCompile("(?is)<(?:a|link|script)\\b[^>]*?\\s(?:href|src)\\s*=\\s*(?:\"([^\"]*)\"|'([^']*)')")
 var scriptImports = regexp.MustCompile("(?m)\\b(?:import\\s*(?:\\(\\s*|[^;\\r\\n]*?\\sfrom\\s+)?|export\\s+[^;\\r\\n]*?\\sfrom\\s+)[\"']([^\"'\\r\\n]+)[\"']")
 var cssImports = regexp.MustCompile("(?i)@import\\s+(?:url\\(\\s*)?[\"']([^\"']+)[\"']")
 var quoted = regexp.MustCompile("[\"'\x60]((?:https?://[^\\s\"'\x60]+|/[^\\s\"'\x60]*))[\"'\x60]")
@@ -52,11 +51,9 @@ func analyzeResource(root, u *url.URL, kind string, data []byte) ([]inventory.En
 	isCSS := kind == "text/css"
 	isJSON := kind == "application/json" || strings.HasSuffix(kind, "+json")
 	if isHTML {
-		for _, m := range matches(htmlLinks) {
-			raw := m[1]
-			if raw == "" {
-				raw = m[2]
-			}
+		refs, capped := htmlReferences(data)
+		limited = limited || capped
+		for _, raw := range refs {
 			addLink(raw, false)
 		}
 	}

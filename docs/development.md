@@ -14,7 +14,7 @@ The tag-triggered release workflow prepares Windows, Linux and macOS archives fo
 
 ## Build
 
-Go 1.22 or newer.
+Go 1.25 or newer (required by the HTML tokenizer dependency).
 
 ```sh
 go build -o apiradar ./cmd/apiradar
