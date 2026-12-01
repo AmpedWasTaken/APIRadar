@@ -113,6 +113,15 @@ Analyze supplied Go source offline with the standard Go AST parser. The initial 
 
 Collected paths are classified compositionally using protocol and version segments, singular/plural resource aliases, numeric or UUID identifiers, named placeholders and action labels. Nested resources form ordered families, such as `products > comments`, while the original method, origin and path remain unchanged. The `route_profile` object exposes categories, versions, resources, actions, segment shape, family and conventional HTTP operation labels. These labels describe collected evidence, do not prove behavior, and never generate new request targets. Use `apiradar inspect --file inventory.json --family "products > comments"` to filter an exact resource family; `stats` includes family counts.
 
+## Shared field structures
+
+```sh
+apiradar schemas --file inventory.json
+apiradar schemas --file inventory.json --json
+```
+
+Group identical collected request-body or response field structures by deterministic SHA-256 fingerprints of field names and types. Different field types remain distinct; evidence sources are retained for each member. Identical partial field sets do not establish that endpoints share a complete schema or backend model. Request and response structures remain separate. No payload values are included in fingerprints.
+
 ## Resource family reports
 
 ```sh

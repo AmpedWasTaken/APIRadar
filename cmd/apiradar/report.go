@@ -101,6 +101,22 @@ func reportCommand(command string, args []string, out, stderr io.Writer) error {
 		}
 		filtered = append(filtered, e)
 	}
+	if command == "schemas" {
+		groups := inventory.Schemas(filtered)
+		if *asJSON {
+			return writeJSON(out, groups)
+		}
+		fmt.Fprintln(out, banner)
+		fmt.Fprintln(out)
+		for _, group := range groups {
+			fmt.Fprintf(out, "  %s  %s  [%d fields | %d entries]\n", group.Fingerprint[:12], group.Direction, len(group.Fields), len(group.Members))
+			for _, field := range group.Fields {
+				fmt.Fprintf(out, "    %-24q %q\n", field.Name, field.Types)
+			}
+		}
+		fmt.Fprintf(out, "\n  %d distinct field structures\n", len(groups))
+		return nil
+	}
 	if command == "families" {
 		groups := inventory.Families(filtered)
 		if *asJSON {

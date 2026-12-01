@@ -33,7 +33,7 @@ func run(args []string, out, stderr io.Writer) error {
 	case "version", "--version":
 		fmt.Fprintln(out, version)
 		return nil
-	case "inspect", "stats", "diff", "families":
+	case "inspect", "stats", "diff", "families", "schemas":
 		return reportCommand(args[0], args[1:], out, stderr)
 	case "analyze":
 		return analyzeCommand(args[1:], out, stderr)
@@ -63,6 +63,7 @@ func printHelp(out io.Writer) {
     inspect    Inspect a saved API inventory
     stats      Summarize a saved inventory
     families   Group collected routes by resource family
+    schemas    Group recorded field structures
     diff       Compare saved inventories
     merge      Combine saved inventories
     export     Export a draft OpenAPI document
