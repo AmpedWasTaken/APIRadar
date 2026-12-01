@@ -16,7 +16,7 @@ APIRadar is a standalone Go tool for API reconnaissance and discovery in authori
   <img src="assets/route-analysis.svg" alt="Example: /api/v2/products/42/comments/search is classified into protocol, version, parent resource, identifier, nested resource and action." width="100%">
 </p>
 
-Recognize nested resource relationships, common compound resource names, version markers and identifiers while preserving the original origin, method, path and evidence. Conventional HTTP operation labels are included when the method is known.
+Recognize nested resource relationships, common compound resource names, version markers and identifiers while preserving the original origin, method, path and evidence. Conventional HTTP operation labels are included when the method is known. Each profile includes ordered segment roles, resource depth, identifier kinds and adjacent resource context, and a heuristic collection/member/action structure. Compound aliases recognize kebab-case, snake_case and camelCase spellings. Unrecognized segments mark the structure as partial.
 
 ```sh
 apiradar inspect --file inventory.json --family "products > comments"
