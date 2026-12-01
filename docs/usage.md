@@ -1,0 +1,39 @@
+# Usage
+
+[Back to APIRadar](../README.md)
+
+## Quick start
+
+```sh
+apiradar scan https://example.test --authorized --out api.json
+apiradar inspect api.json
+apiradar families api.json
+apiradar schemas api.json
+```
+
+For offline project analysis, use `apiradar analyze ./app --out source.json`. To import recorded traffic, use `apiradar import --har capture.har --out capture.json`. The `--out` option saves a JSON inventory without overwriting an existing file. Use `--json` instead to stream JSON to stdout. Named input flags such as `--url`, `--dir` and `--file` remain supported. Run `apiradar help <command>` for all options.
+
+## Usage
+
+```sh
+apiradar scan --url https://example.test --authorized
+apiradar scan --url https://example.test --authorized --details --json
+```
+
+The scan follows same-origin HTML links, JavaScript imports, CSS imports and referenced static JSON/JS/CSS resources recursively. It recognizes JSON responses and reports API-looking literals as candidates with source paths and query parameter names. Dynamic code execution and unlinked server files are not covered. It only sends GET requests, does not follow redirects or query-bearing links, and does not probe candidate paths. Defaults: 4 workers, 100 requests, depth 3. Use `--workers`, `--max-pages`, and `--depth` to adjust the bounds. Only scan authorized environments; GET requests can still have side effects on improperly designed servers. A scan is not an exhaustive API inventory.
+
+## Scan progress
+
+Scan progress is written to stderr after each request batch, leaving stdout available for a clean JSON report. Use `--quiet` to suppress progress. Reports track HTTP status counts, duplicate links, crawl limits, oversized responses and unvisited queued resources. Cancellation returns partial results. These counters describe known limitations, not the percentage of all endpoints discovered.
+
+## Inspection proxy
+
+```sh
+apiradar scan --url https://example.test --authorized --proxy http://127.0.0.1:8080
+```
+
+Route a scan through a fixed inspection proxy, such as Burp Suite or ZAP. HTTPS verification remains enabled; configure a trusted proxy CA in the operating system when appropriate. The crawler stops scheduling new batches after HTTP 429 or 403 and reports the reason. Already in-flight requests may finish. There is no proxy rotation or automatic access-control bypass. Environment proxy settings are not used unless an explicit proxy is supplied.
+
+## Recursive discovery
+
+The crawler processes new resource links until the queue is empty or a configured limit is reached. Cycles are deduplicated. Candidate API methods remain unknown unless separately observed or declared. Resource references are not treated as verified requests.
