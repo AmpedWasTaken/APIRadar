@@ -17,6 +17,14 @@ apiradar scan --url https://example.test --authorized --details --json
 
 The scan follows same-origin HTML links and script resources, recognizes JSON responses and reports API-looking resource references as candidates. It only sends GET requests, does not follow redirects or query-bearing links, and does not probe candidate paths. Defaults: 4 workers, 100 requests, depth 3. Use `--workers`, `--max-pages`, and `--depth` to adjust the bounds. Only scan authorized environments; GET requests can still have side effects on improperly designed servers. A scan is not an exhaustive API inventory.
 
+## Inspection proxy
+
+```sh
+apiradar scan --url https://example.test --authorized --proxy http://127.0.0.1:8080
+```
+
+Route a scan through a fixed inspection proxy, such as Burp Suite or ZAP. HTTPS verification remains enabled; configure a trusted proxy CA in the operating system when appropriate. The crawler stops scheduling new batches after HTTP 429 or 403 and reports the reason. Already in-flight requests may finish. There is no proxy rotation or automatic access-control bypass. Environment proxy settings are not used unless an explicit proxy is supplied.
+
 ## Current features
 
 - Import HAR captures and OpenAPI 3.x JSON documents locally.

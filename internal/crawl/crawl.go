@@ -23,6 +23,7 @@ type Config struct {
 	Workers int
 	MaxPages int
 	MaxDepth int
+	Proxy string
 }
 
 type Result struct {
@@ -30,10 +31,11 @@ type Result struct {
 	Requests int `json:"requests"`
 	Errors int `json:"errors"`
 	Truncated bool `json:"truncated"`
+	StopReason string `json:"stop_reason,omitempty"`
 }
 
 type task struct { u *url.URL; depth int }
-type page struct { endpoints []inventory.Endpoint; links []*url.URL; failed bool; truncated bool }
+type page struct { endpoints []inventory.Endpoint; links []*url.URL; failed bool; truncated bool; stopReason string }
 
 const maxBody = 2 << 20
 
@@ -48,7 +50,15 @@ func Scan(ctx context.Context,c Config)(Result,error) {
 	root,err:=url.Parse(c.URL)
 	if err!=nil || !valid(root) {return out,fmt.Errorf("expected HTTP(S) URL without credentials")}
 	root=clean(root)
-	client:=&http.Client{Timeout:8*time.Second,CheckRedirect:func(*http.Request,[]*http.Request)error{return http.ErrUseLastResponse}}
+	transport:=http.DefaultTransport.(*http.Transport).Clone()
+	transport.Proxy=nil
+	if c.Proxy!="" {
+		p,err:=url.Parse(c.Proxy)
+		if err!=nil || p.Hostname()=="" || (p.Scheme!="http" && p.Scheme!="https") || p.RawQuery!="" || p.ForceQuery || p.Fragment!="" || (p.Path!="" && p.Path!="/") {return out,fmt.Errorf("expected a fixed HTTP(S) proxy URL")}
+		transport.Proxy=http.ProxyURL(p)
+	}
+	defer transport.CloseIdleConnections()
+	client:=&http.Client{Transport:transport,Timeout:8*time.Second,CheckRedirect:func(*http.Request,[]*http.Request)error{return http.ErrUseLastResponse}}
 	dst:=inventory.New()
 	seen:=map[string]bool{root.String():true}
 	queue:=[]task{{root,0}}
@@ -68,6 +78,7 @@ func Scan(ctx context.Context,c Config)(Result,error) {
 		out.Requests+=n
 		for i,p:=range pages {
 			if p.failed {out.Errors++}
+			if p.stopReason!="" && out.StopReason=="" {out.StopReason=p.stopReason;out.Truncated=true}
 			if p.truncated {out.Truncated=true}
 			for _,e:=range p.endpoints {dst.Add(e)}
 			for _,u:=range p.links {
@@ -77,6 +88,7 @@ func Scan(ctx context.Context,c Config)(Result,error) {
 				queue=append(queue,task{u,batch[i].depth+1})
 			}
 		}
+		if out.StopReason!="" {break}
 		// Pace batches, including when a server responds immediately.
 		if len(queue)>0 {
 			select {case <-ctx.Done():out.Truncated=true;case <-time.After(200*time.Millisecond):}
@@ -112,7 +124,9 @@ func fetch(ctx context.Context,client *http.Client,root,u *url.URL)page {
 	resp,err:=client.Do(req)
 	if err!=nil {p.failed=true;return p}
 	defer resp.Body.Close()
-	if resp.StatusCode==429 || resp.StatusCode>=500 {p.failed=true;return p}
+	if resp.StatusCode==429 {p.failed=true;p.stopReason="rate_limited";return p}
+	if resp.StatusCode==403 {p.failed=true;p.stopReason="access_denied";return p}
+	if resp.StatusCode>=500 {p.failed=true;return p}
 	data,err:=io.ReadAll(io.LimitReader(resp.Body,maxBody+1))
 	if err!=nil {p.failed=true;return p}
 	if len(data)>maxBody {p.truncated=true;return p}

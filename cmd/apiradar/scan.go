@@ -22,6 +22,7 @@ func scanCommand(args []string,out,stderr io.Writer)error {
 	workers:=fs.Int("workers",4,"concurrent requests (1-8)")
 	pages:=fs.Int("max-pages",100,"maximum requests (1-500)")
 	depth:=fs.Int("depth",3,"link depth (0-5)")
+	proxy:=fs.String("proxy","","fixed HTTP(S) inspection proxy")
 	asJSON:=fs.Bool("json",false,"output JSON")
 	details:=fs.Bool("details",false,"show field and evidence details")
 	if err:=fs.Parse(args);err!=nil {if errors.Is(err,flag.ErrHelp){return nil};return err}
@@ -30,7 +31,7 @@ func scanCommand(args []string,out,stderr io.Writer)error {
 	defer stop()
 	ctx,cancel:=context.WithTimeout(ctx,2*time.Minute)
 	defer cancel()
-	r,err:=crawl.Scan(ctx,crawl.Config{URL:*target,Authorized:*authorized,Workers:*workers,MaxPages:*pages,MaxDepth:*depth})
+	r,err:=crawl.Scan(ctx,crawl.Config{URL:*target,Authorized:*authorized,Workers:*workers,MaxPages:*pages,MaxDepth:*depth,Proxy:*proxy})
 	if err!=nil {return err}
 	if *asJSON {
 		e:=json.NewEncoder(out);e.SetIndent("","  ");return e.Encode(r)
@@ -46,5 +47,6 @@ func scanCommand(args []string,out,stderr io.Writer)error {
 		}
 	}
 	fmt.Fprintf(out,"\n  %d inventory entries | %d requests | %d errors | truncated: %t\n",len(r.Endpoints),r.Requests,r.Errors,r.Truncated)
+	if r.StopReason!="" {fmt.Fprintf(out,"  Stopped: %s\n",r.StopReason)}
 	return nil
 }
