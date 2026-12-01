@@ -15,6 +15,8 @@ type FamilyReport struct {
 	Versions   []string       `json:"versions,omitempty"`
 	Categories []string       `json:"categories,omitempty"`
 	Actions    []string       `json:"actions,omitempty"`
+	Parent     string         `json:"parent,omitempty"`
+	Children   []string       `json:"children,omitempty"`
 }
 
 func Families(entries []Endpoint) []FamilyReport {
@@ -43,11 +45,24 @@ func Families(entries []Endpoint) []FamilyReport {
 		group.Categories = mergeStrings(group.Categories, profile.Categories)
 		group.Actions = mergeStrings(group.Actions, profile.Actions)
 	}
+	// Link only families present in the same inventory and origin.
+	for key, group := range groups {
+		index := strings.LastIndex(group.Family, " > ")
+		if index < 0 {
+			continue
+		}
+		parent := group.Family[:index]
+		if existing := groups[[2]string{key[0], parent}]; existing != nil {
+			group.Parent = parent
+			existing.Children = appendUnique(existing.Children, group.Family)
+		}
+	}
 	out := make([]FamilyReport, 0, len(groups))
 	for _, group := range groups {
 		sort.Strings(group.Versions)
 		sort.Strings(group.Categories)
 		sort.Strings(group.Actions)
+		sort.Strings(group.Children)
 		out = append(out, *group)
 	}
 	sort.Slice(out, func(i, j int) bool {

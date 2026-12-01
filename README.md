@@ -114,7 +114,7 @@ apiradar families --file inventory.json
 apiradar families --file inventory.json --category catalog --json
 ```
 
-Group existing inventory records by exact origin and logical resource family. Reports include method counts, version markers, category and action labels, and evidence-class totals. Unclassified routes remain visible. Families are analytical groupings, not proof that different routes share an implementation.
+Group existing inventory records by exact origin and logical resource family. Reports include method counts, version markers, category and action labels, and evidence-class totals. Parent and child relationships link only families already present under the same origin. Unclassified routes remain visible. Families are analytical groupings, not proof that different routes share an implementation.
 
 ## Saved inventories
 

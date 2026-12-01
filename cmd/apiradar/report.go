@@ -120,6 +120,12 @@ func reportCommand(command string, args []string, out, stderr io.Writer) error {
 			}
 			fmt.Fprintf(out, "    observed %d | declared %d | inferred %d | unknown %d\n",
 				group.Evidence["observed"], group.Evidence["declared"], group.Evidence["inferred"], group.Evidence["unknown"])
+			if group.Parent != "" {
+				fmt.Fprintf(out, "    Parent: %q\n", group.Parent)
+			}
+			if len(group.Children) > 0 {
+				fmt.Fprintf(out, "    Children: %q\n", group.Children)
+			}
 			if len(group.Versions) > 0 {
 				fmt.Fprintf(out, "    Versions: %q\n", group.Versions)
 			}
