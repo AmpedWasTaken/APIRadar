@@ -1,0 +1,34 @@
+package main
+
+import (
+	"fmt"
+	"io"
+
+	"github.com/AmpedWasTaken/APIRadar/internal/inventory"
+)
+
+func printEndpoints(out io.Writer, endpoints []inventory.Endpoint, details bool) {
+	for _, endpoint := range endpoints {
+		fmt.Fprintf(out, "  %-7s %q  [%d parameters, %d response fields]\n",
+			endpoint.Method, endpoint.Origin+endpoint.Path,
+			len(endpoint.Parameters), len(endpoint.ResponseFields))
+
+		if !details {
+			continue
+		}
+		fmt.Fprintf(out, "    Evidence: %q\n", endpoint.Evidence)
+		for _, source := range endpoint.Sources {
+			fmt.Fprintf(out, "    Source:   %q\n", source)
+		}
+		for _, parameter := range endpoint.Parameters {
+			fmt.Fprintf(out, "    %-9q %q %q (%q)\n",
+				parameter.In, parameter.Name, parameter.Type, parameter.Source)
+		}
+		for _, field := range endpoint.ResponseFields {
+			fmt.Fprintf(out, "    response  %q %q (%q)\n", field.Name, field.Type, field.Source)
+		}
+		for _, candidate := range endpoint.TemplateCandidates {
+			fmt.Fprintf(out, "    Template: %q\n", candidate)
+		}
+	}
+}
