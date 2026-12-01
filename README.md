@@ -102,6 +102,15 @@ apiradar diff --before previous.json --after inventory.json --json
 
 These commands work offline. A removed inventory entry does not prove a server route was removed; discovery coverage can differ between scans. Statistics count evidence records rather than unique logical parameters.
 
+## Combine inventories
+
+```sh
+apiradar merge scan.json capture.json source.json > combined.json
+apiradar inspect --file combined.json
+```
+
+Merge 2 to 32 saved inventories offline. Only exact origin, method and path matches are merged; origin-less entries remain separate. Original endpoint evidence is retained. The combined document does not imply complete crawl coverage, and input-level crawl statistics are not combined.
+
 ## OpenAPI draft export
 
 ```sh
