@@ -31,10 +31,10 @@ func TestScan(t *testing.T) {
 	defer server.Close()
 	r,err:=Scan(context.Background(),Config{URL:server.URL,Authorized:true,Workers:2,MaxPages:10,MaxDepth:2})
 	if err!=nil {t.Fatal(err)}
-	if r.Requests!=3 || len(r.Endpoints)!=2 || external.Load()!=0 || queries.Load()!=0 {t.Fatalf("unexpected result: %+v",r)}
+	if r.Requests!=3 || len(r.Endpoints)!=3 || external.Load()!=0 || queries.Load()!=0 {t.Fatalf("unexpected result: %+v",r)}
 	for _,e:=range r.Endpoints {
 		if e.Path=="/api/profile" && e.Method!="UNKNOWN" {t.Fatal("unobserved method was assumed")}
-		if e.Path=="/api/items" && (e.Method!="GET" || len(e.ResponseFields)==0) {t.Fatal("missing response evidence")}
+		if e.Path=="/api/items" && e.Method=="GET" && len(e.ResponseFields)==0 {t.Fatal("missing response evidence")}
 	}
 }
 

@@ -3,12 +3,10 @@ package crawl
 import (
 	"context"
 	"fmt"
-	"html"
 	"io"
 	"mime"
 	"net/http"
 	"net/url"
-	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -32,16 +30,13 @@ type Result struct {
 	Errors int `json:"errors"`
 	Truncated bool `json:"truncated"`
 	StopReason string `json:"stop_reason,omitempty"`
+	Resources int `json:"resources_analyzed"`
 }
 
 type task struct { u *url.URL; depth int }
-type page struct { endpoints []inventory.Endpoint; links []*url.URL; failed bool; truncated bool; stopReason string }
+type page struct { endpoints []inventory.Endpoint; links []*url.URL; failed bool; truncated bool; stopReason string; analyzed bool }
 
 const maxBody = 2 << 20
-
-// Limited extraction of quoted HTML links, not a complete HTML parser.
-var attrs=regexp.MustCompile("(?is)<(?:a|link|script)\\b[^>]*?\\s(?:href|src)\\s*=\\s*(?:\"([^\"]*)\"|'([^']*)')")
-var references=regexp.MustCompile("(?i)[\"'\x60]((?:/api/|/api\\b|/graphql\\b)[a-z0-9_./{}-]*)[\"'\x60]")
 
 func Scan(ctx context.Context,c Config)(Result,error) {
 	out:=Result{Endpoints:[]inventory.Endpoint{}}
@@ -78,6 +73,7 @@ func Scan(ctx context.Context,c Config)(Result,error) {
 		out.Requests+=n
 		for i,p:=range pages {
 			if p.failed {out.Errors++}
+			if p.analyzed {out.Resources++}
 			if p.stopReason!="" && out.StopReason=="" {out.StopReason=p.stopReason;out.Truncated=true}
 			if p.truncated {out.Truncated=true}
 			for _,e:=range p.endpoints {dst.Add(e)}
@@ -94,11 +90,7 @@ func Scan(ctx context.Context,c Config)(Result,error) {
 			select {case <-ctx.Done():out.Truncated=true;case <-time.After(200*time.Millisecond):}
 		}
 	}
-	entries:=dst.Endpoints()
-	observed:=map[[2]string]bool{}
-	for _,e:=range entries {if e.Method=="GET" {observed[[2]string{e.Origin,e.Path}]=true}}
-	for _,e:=range entries {if e.Method=="UNKNOWN" && observed[[2]string{e.Origin,e.Path}] {continue};out.Endpoints=append(out.Endpoints,e)}
-	out.Endpoints=inventory.LinkTemplates(out.Endpoints)
+	out.Endpoints=inventory.LinkTemplates(dst.Endpoints())
 	return out,nil
 }
 
@@ -146,20 +138,10 @@ func fetch(ctx context.Context,client *http.Client,root,u *url.URL)page {
 		}
 	}
 	if resp.StatusCode<200 || resp.StatusCode>=300 {return p}
-	if kind=="text/html" {
-		for _,m:=range attrs.FindAllStringSubmatch(string(data),5000) {
-			raw:=m[1];if raw=="" {raw=m[2]}
-			ref,err:=url.Parse(html.UnescapeString(raw))
-			if err!=nil || ref.RawQuery!="" || ref.ForceQuery {continue}
-			v:=u.ResolveReference(ref)
-			if valid(v)&&sameOrigin(root,v) {p.links=append(p.links,clean(v))}
-		}
-	}
-	if kind=="text/html" || kind=="application/javascript" || kind=="text/javascript" {
-		for _,m:=range references.FindAllStringSubmatch(string(data),5000) {
-			// A string literal is a candidate, not an observed HTTP operation.
-			p.endpoints=append(p.endpoints,inventory.Endpoint{Origin:origin(u),Method:"UNKNOWN",Path:m[1],Evidence:[]string{"resource-reference"}})
-		}
-	}
+	p.analyzed=true
+	found,links,limited:=analyzeResource(root,u,kind,data)
+	p.endpoints=append(p.endpoints,found...)
+	p.links=append(p.links,links...)
+	p.truncated=p.truncated||limited
 	return p
 }

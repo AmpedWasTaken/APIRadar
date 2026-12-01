@@ -42,11 +42,12 @@ func scanCommand(args []string,out,stderr io.Writer)error {
 		fmt.Fprintf(out,"  %-7s %q  [%d response fields]\n",e.Method,e.Origin+e.Path,len(e.ResponseFields))
 		if *details {
 			fmt.Fprintf(out,"    evidence: %q\n",e.Evidence)
+			for _,source:=range e.Sources {fmt.Fprintf(out,"    source: %q\n",source)}
 			for _,p:=range e.ResponseFields {fmt.Fprintf(out,"    response %q %q\n",p.Name,p.Type)}
 			for _,p:=range e.Parameters {fmt.Fprintf(out,"    %-9q %q %q\n",p.In,p.Name,p.Type)}
 		}
 	}
-	fmt.Fprintf(out,"\n  %d inventory entries | %d requests | %d errors | truncated: %t\n",len(r.Endpoints),r.Requests,r.Errors,r.Truncated)
+	fmt.Fprintf(out,"\n  %d inventory entries | %d requests | %d resources analyzed | %d errors | truncated: %t\n",len(r.Endpoints),r.Requests,r.Resources,r.Errors,r.Truncated)
 	if r.StopReason!="" {fmt.Fprintf(out,"  Stopped: %s\n",r.StopReason)}
 	return nil
 }

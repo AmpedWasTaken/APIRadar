@@ -18,6 +18,7 @@ type Endpoint struct {
 	Method string `json:"method"`
 	Path string `json:"path"`
 	Evidence []string `json:"evidence"`
+	Sources []string `json:"sources,omitempty"`
 	Parameters []Parameter `json:"parameters"`
 	TemplateCandidates []string `json:"template_candidates,omitempty"`
 	ResponseFields []Parameter `json:"response_fields,omitempty"`
@@ -43,6 +44,7 @@ func (i *Inventory) Add(e Endpoint) {
 	for _, s := range e.Evidence {
 		current.Evidence = appendUnique(current.Evidence, s)
 	}
+	for _, s := range e.Sources { current.Sources = appendUnique(current.Sources, s) }
 	current.ResponseFields = mergeParameters(current.ResponseFields, e.ResponseFields)
 	for _, code := range e.DeclaredStatusCodes {
 		found := false
@@ -94,6 +96,7 @@ func (i *Inventory) Endpoints() []Endpoint {
 	out := make([]Endpoint, 0, len(i.entries))
 	for _, e := range i.entries {
 		sort.Strings(e.Evidence)
+		sort.Strings(e.Sources)
 		sort.Strings(e.MediaTypes)
 		sort.Ints(e.StatusCodes)
 		sort.Ints(e.DeclaredStatusCodes)
