@@ -44,8 +44,9 @@ Group existing inventory records by exact origin and logical resource family. Re
 ```sh
 apiradar scan --url https://example.test --authorized --json > inventory.json
 apiradar inspect --file inventory.json --path /api/items
-apiradar stats --file inventory.json
-apiradar diff --before previous.json --after inventory.json --json
+apiradar stats inventory.json
+apiradar stats inventory.json --json
+apiradar diff previous.json inventory.json --json
 ```
 
 Filter saved results with `apiradar inspect --file inventory.json --evidence observed --category catalog`. Evidence classes describe provenance: observed traffic, declared routes, inferred references, or unknown. A class is not a vulnerability or validation of route behavior. The class is recomputed from evidence labels when a report is loaded; reports are not cryptographically authenticated.
@@ -64,7 +65,7 @@ Merge 2 to 32 saved inventories offline. Only exact origin, method and path matc
 ## OpenAPI draft export
 
 ```sh
-apiradar export --file inventory.json --format openapi --origin https://example.test > openapi.json
+apiradar export inventory.json --origin https://example.test --out openapi.json
 ```
 
 Export one exact origin at a time. Unknown methods and unsupported path patterns are excluded, not guessed. The draft includes recorded/declared status codes and path placeholders; original field and evidence records are retained in the `x-apiradar-record` extension. Request and response contracts are not asserted from partial samples. Review the document before using it as an API contract.

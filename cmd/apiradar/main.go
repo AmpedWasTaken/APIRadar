@@ -33,7 +33,9 @@ func run(args []string, out, stderr io.Writer) error {
 	case "version", "--version":
 		fmt.Fprintln(out, version)
 		return nil
-	case "inspect", "stats", "diff", "families", "schemas":
+	case "diff":
+		return diffCommand(args[1:], out, stderr)
+	case "inspect", "stats", "families", "schemas":
 		return reportCommand(args[0], args[1:], out, stderr)
 	case "analyze":
 		return analyzeCommand(args[1:], out, stderr)

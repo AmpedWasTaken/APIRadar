@@ -10,11 +10,20 @@ import (
 )
 
 func exportCommand(args []string, out, stderr io.Writer) error {
+	args, err := leadingInput(args, "file")
+	if err != nil {
+		return err
+	}
 	flags := flag.NewFlagSet("export", flag.ContinueOnError)
 	flags.SetOutput(stderr)
 	file := flags.String("file", "", "Saved JSON inventory")
 	origin := flags.String("origin", "", "Exact origin (empty for origin-less declarations)")
+	save := flags.String("out", "", "Save OpenAPI JSON to a new file")
 	format := flags.String("format", "openapi", "Output format")
+	flags.Usage = func() {
+		fmt.Fprintln(stderr, "Usage: apiradar export inventory.json --out openapi.json [options]")
+		flags.PrintDefaults()
+	}
 	if err := flags.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return nil
@@ -22,7 +31,7 @@ func exportCommand(args []string, out, stderr io.Writer) error {
 		return err
 	}
 	if *file == "" || *format != "openapi" || flags.NArg() != 0 {
-		return errors.New("use export --file <inventory.json> --format openapi [--origin <url>]")
+		return errors.New("use export <inventory.json> [--out openapi.json] [--origin <url>]")
 	}
 	entries, err := loadReport(*file)
 	if err != nil {
@@ -49,6 +58,9 @@ func exportCommand(args []string, out, stderr io.Writer) error {
 	doc, err := inventory.OpenAPIDraft(entries, *origin)
 	if err != nil {
 		return err
+	}
+	if *save != "" {
+		return saveReport(out, *save, doc)
 	}
 	return writeJSON(out, doc)
 }

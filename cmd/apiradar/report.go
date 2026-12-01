@@ -21,18 +21,14 @@ func loadReport(path string) ([]inventory.Endpoint, error) {
 }
 
 func reportCommand(command string, args []string, out, stderr io.Writer) error {
-	if command != "diff" {
-		var err error
-		args, err = leadingInput(args, "file")
-		if err != nil {
-			return err
-		}
+	args, err := leadingInput(args, "file")
+	if err != nil {
+		return err
 	}
+
 	flags := flag.NewFlagSet(command, flag.ContinueOnError)
 	flags.SetOutput(stderr)
 	file := flags.String("file", "", "Saved JSON inventory")
-	before := flags.String("before", "", "Previous inventory for diff")
-	after := flags.String("after", "", "Current inventory for diff")
 	path := flags.String("path", "", "Exact endpoint path")
 	method := flags.String("method", "", "HTTP method")
 	class := flags.String("evidence", "", "Filter by observed, declared, inferred or unknown")
@@ -40,11 +36,7 @@ func reportCommand(command string, args []string, out, stderr io.Writer) error {
 	category := flags.String("category", "", "Filter by route category")
 	asJSON := flags.Bool("json", false, "Write JSON to stdout")
 	flags.Usage = func() {
-		if command == "diff" {
-			fmt.Fprintln(stderr, "Usage: apiradar diff --before old.json --after new.json [options]")
-		} else {
-			fmt.Fprintf(stderr, "Usage: apiradar %s <inventory.json> [options]\n", command)
-		}
+		fmt.Fprintf(stderr, "Usage: apiradar %s <inventory.json> [options]\n", command)
 		flags.PrintDefaults()
 	}
 	if err := flags.Parse(args); err != nil {
@@ -53,41 +45,10 @@ func reportCommand(command string, args []string, out, stderr io.Writer) error {
 		}
 		return err
 	}
-	if flags.NArg() != 0 {
-		return errors.New("unexpected arguments")
-	}
-	if command == "diff" {
-		if *before == "" || *after == "" || *file != "" || *path != "" || *method != "" || *class != "" || *category != "" || *family != "" {
-			return errors.New("use diff --before <file> --after <file>")
-		}
-		a, err := loadReport(*before)
-		if err != nil {
-			return err
-		}
-		b, err := loadReport(*after)
-		if err != nil {
-			return err
-		}
-		result := inventory.Diff(a, b)
-		if *asJSON {
-			return writeJSON(out, result)
-		}
-		fmt.Fprintln(out, banner)
-		fmt.Fprintf(out, "\n  Added: %d | Removed: %d | Changed: %d\n", len(result.Added), len(result.Removed), len(result.Changed))
-		fmt.Fprintln(out, "\n  Added")
-		printEndpoints(out, result.Added, false)
-		fmt.Fprintln(out, "\n  Removed from inventory")
-		printEndpoints(out, result.Removed, false)
-		fmt.Fprintln(out, "\n  Changed")
-		for _, change := range result.Changed {
-			printEndpoints(out, []inventory.Endpoint{change.After}, false)
-		}
-		fmt.Fprintln(out, "\n  Inventory differences do not prove server-side changes.")
-		return nil
-	}
-	if *file == "" || *before != "" || *after != "" {
+	if *file == "" || flags.NArg() != 0 {
 		return fmt.Errorf("provide a saved inventory: apiradar %s <inventory.json>", command)
 	}
+
 	switch *class {
 	case "", "observed", "declared", "inferred", "unknown":
 	default:
@@ -165,7 +126,12 @@ func reportCommand(command string, args []string, out, stderr io.Writer) error {
 		return nil
 	}
 	if command == "stats" {
-		return writeJSON(out, inventory.Stats(filtered))
+		summary := inventory.Stats(filtered)
+		if *asJSON {
+			return writeJSON(out, summary)
+		}
+		printStats(out, summary)
+		return nil
 	}
 	if *asJSON {
 		return writeJSON(out, struct {
