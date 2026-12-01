@@ -16,132 +16,207 @@ import (
 )
 
 type Config struct {
-	URL string
+	URL        string
 	Authorized bool
-	Workers int
-	MaxPages int
-	MaxDepth int
-	Proxy string
+	Workers    int
+	MaxPages   int
+	MaxDepth   int
+	Proxy      string
 }
 
 type Result struct {
-	Endpoints []inventory.Endpoint `json:"endpoints"`
-	Requests int `json:"requests"`
-	Errors int `json:"errors"`
-	Truncated bool `json:"truncated"`
-	StopReason string `json:"stop_reason,omitempty"`
-	Resources int `json:"resources_analyzed"`
+	Endpoints  []inventory.Endpoint `json:"endpoints"`
+	Requests   int                  `json:"requests"`
+	Errors     int                  `json:"errors"`
+	Truncated  bool                 `json:"truncated"`
+	StopReason string               `json:"stop_reason,omitempty"`
+	Resources  int                  `json:"resources_analyzed"`
 }
 
-type task struct { u *url.URL; depth int }
-type page struct { endpoints []inventory.Endpoint; links []*url.URL; failed bool; truncated bool; stopReason string; analyzed bool }
+type task struct {
+	u     *url.URL
+	depth int
+}
+type page struct {
+	endpoints  []inventory.Endpoint
+	links      []*url.URL
+	failed     bool
+	truncated  bool
+	stopReason string
+	analyzed   bool
+}
 
 const maxBody = 2 << 20
 
-func Scan(ctx context.Context,c Config)(Result,error) {
-	out:=Result{Endpoints:[]inventory.Endpoint{}}
-	if !c.Authorized {return out,fmt.Errorf("confirm authorization with --authorized")}
-	if c.Workers<1 || c.Workers>8 || c.MaxPages<1 || c.MaxPages>500 || c.MaxDepth<0 || c.MaxDepth>5 {return out,fmt.Errorf("invalid crawl limits")}
-	root,err:=url.Parse(c.URL)
-	if err!=nil || !valid(root) {return out,fmt.Errorf("expected HTTP(S) URL without credentials")}
-	root=clean(root)
-	transport:=http.DefaultTransport.(*http.Transport).Clone()
-	transport.Proxy=nil
-	if c.Proxy!="" {
-		p,err:=url.Parse(c.Proxy)
-		if err!=nil || p.Hostname()=="" || (p.Scheme!="http" && p.Scheme!="https") || p.RawQuery!="" || p.ForceQuery || p.Fragment!="" || (p.Path!="" && p.Path!="/") {return out,fmt.Errorf("expected a fixed HTTP(S) proxy URL")}
-		transport.Proxy=http.ProxyURL(p)
+func Scan(ctx context.Context, c Config) (Result, error) {
+	out := Result{Endpoints: []inventory.Endpoint{}}
+	if !c.Authorized {
+		return out, fmt.Errorf("confirm authorization with --authorized")
+	}
+	if c.Workers < 1 || c.Workers > 8 || c.MaxPages < 1 || c.MaxPages > 500 || c.MaxDepth < 0 || c.MaxDepth > 5 {
+		return out, fmt.Errorf("invalid crawl limits")
+	}
+	root, err := url.Parse(c.URL)
+	if err != nil || !valid(root) {
+		return out, fmt.Errorf("expected HTTP(S) URL without credentials")
+	}
+	root = clean(root)
+	transport := http.DefaultTransport.(*http.Transport).Clone()
+	transport.Proxy = nil
+	if c.Proxy != "" {
+		p, err := url.Parse(c.Proxy)
+		if err != nil || p.Hostname() == "" || (p.Scheme != "http" && p.Scheme != "https") || p.RawQuery != "" || p.ForceQuery || p.Fragment != "" || (p.Path != "" && p.Path != "/") {
+			return out, fmt.Errorf("expected a fixed HTTP(S) proxy URL")
+		}
+		transport.Proxy = http.ProxyURL(p)
 	}
 	defer transport.CloseIdleConnections()
-	client:=&http.Client{Transport:transport,Timeout:8*time.Second,CheckRedirect:func(*http.Request,[]*http.Request)error{return http.ErrUseLastResponse}}
-	dst:=inventory.New()
-	seen:=map[string]bool{root.String():true}
-	queue:=[]task{{root,0}}
-	for len(queue)>0 {
-		if ctx.Err()!=nil {out.Truncated=true;break}
-		n:=c.Workers
-		if n>len(queue) {n=len(queue)}
-		batch:=queue[:n]
-		queue=queue[n:]
-		pages:=make([]page,n)
+	client := &http.Client{Transport: transport, Timeout: 8 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	dst := inventory.New()
+	seen := map[string]bool{root.String(): true}
+	queue := []task{{root, 0}}
+	for len(queue) > 0 {
+		if ctx.Err() != nil {
+			out.Truncated = true
+			break
+		}
+		n := c.Workers
+		if n > len(queue) {
+			n = len(queue)
+		}
+		batch := queue[:n]
+		queue = queue[n:]
+		pages := make([]page, n)
 		var wg sync.WaitGroup
-		for i,t:=range batch {
+		for i, t := range batch {
 			wg.Add(1)
-			go func(i int,t task){defer wg.Done();pages[i]=fetch(ctx,client,root,t.u)}(i,t)
+			go func(i int, t task) { defer wg.Done(); pages[i] = fetch(ctx, client, root, t.u) }(i, t)
 		}
 		wg.Wait()
-		out.Requests+=n
-		for i,p:=range pages {
-			if p.failed {out.Errors++}
-			if p.analyzed {out.Resources++}
-			if p.stopReason!="" && out.StopReason=="" {out.StopReason=p.stopReason;out.Truncated=true}
-			if p.truncated {out.Truncated=true}
-			for _,e:=range p.endpoints {dst.Add(e)}
-			for _,u:=range p.links {
-				if seen[u.String()] {continue}
-				if batch[i].depth>=c.MaxDepth || len(seen)>=c.MaxPages {out.Truncated=true;continue}
-				seen[u.String()]=true
-				queue=append(queue,task{u,batch[i].depth+1})
+		out.Requests += n
+		for i, p := range pages {
+			if p.failed {
+				out.Errors++
+			}
+			if p.analyzed {
+				out.Resources++
+			}
+			if p.stopReason != "" && out.StopReason == "" {
+				out.StopReason = p.stopReason
+				out.Truncated = true
+			}
+			if p.truncated {
+				out.Truncated = true
+			}
+			for _, e := range p.endpoints {
+				dst.Add(e)
+			}
+			for _, u := range p.links {
+				if seen[u.String()] {
+					continue
+				}
+				if batch[i].depth >= c.MaxDepth || len(seen) >= c.MaxPages {
+					out.Truncated = true
+					continue
+				}
+				seen[u.String()] = true
+				queue = append(queue, task{u, batch[i].depth + 1})
 			}
 		}
-		if out.StopReason!="" {break}
+		if out.StopReason != "" {
+			break
+		}
 		// Pace batches, including when a server responds immediately.
-		if len(queue)>0 {
-			select {case <-ctx.Done():out.Truncated=true;case <-time.After(200*time.Millisecond):}
+		if len(queue) > 0 {
+			select {
+			case <-ctx.Done():
+				out.Truncated = true
+			case <-time.After(200 * time.Millisecond):
+			}
 		}
 	}
-	out.Endpoints=inventory.LinkTemplates(dst.Endpoints())
-	return out,nil
+	out.Endpoints = inventory.LinkTemplates(dst.Endpoints())
+	return out, nil
 }
 
-func valid(u *url.URL)bool {
-	return u!=nil && (u.Scheme=="http"||u.Scheme=="https") && u.Hostname()!="" && u.User==nil
+func valid(u *url.URL) bool {
+	return u != nil && (u.Scheme == "http" || u.Scheme == "https") && u.Hostname() != "" && u.User == nil
 }
-func clean(u *url.URL)*url.URL {
-	v:=*u
-	v.Fragment="";v.RawFragment="";v.RawQuery="";v.ForceQuery=false
-	if v.Path=="" {v.Path="/"}
+func clean(u *url.URL) *url.URL {
+	v := *u
+	v.Fragment = ""
+	v.RawFragment = ""
+	v.RawQuery = ""
+	v.ForceQuery = false
+	if v.Path == "" {
+		v.Path = "/"
+	}
 	return &v
 }
-func sameOrigin(a,b *url.URL)bool {
-	return a.Scheme==b.Scheme && strings.EqualFold(a.Host,b.Host)
+func sameOrigin(a, b *url.URL) bool {
+	return a.Scheme == b.Scheme && strings.EqualFold(a.Host, b.Host)
 }
-func origin(u *url.URL)string{return u.Scheme+"://"+u.Host}
+func origin(u *url.URL) string { return u.Scheme + "://" + u.Host }
 
-func fetch(ctx context.Context,client *http.Client,root,u *url.URL)page {
+func fetch(ctx context.Context, client *http.Client, root, u *url.URL) page {
 	var p page
-	req,err:=http.NewRequestWithContext(ctx,http.MethodGet,u.String(),nil)
-	if err!=nil {p.failed=true;return p}
-	req.Header.Set("User-Agent","APIRadar/0.1")
-	resp,err:=client.Do(req)
-	if err!=nil {p.failed=true;return p}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
+	if err != nil {
+		p.failed = true
+		return p
+	}
+	req.Header.Set("User-Agent", "APIRadar/0.1")
+	resp, err := client.Do(req)
+	if err != nil {
+		p.failed = true
+		return p
+	}
 	defer resp.Body.Close()
-	if resp.StatusCode==429 {p.failed=true;p.stopReason="rate_limited";return p}
-	if resp.StatusCode==403 {p.failed=true;p.stopReason="access_denied";return p}
-	if resp.StatusCode>=500 {p.failed=true;return p}
-	data,err:=io.ReadAll(io.LimitReader(resp.Body,maxBody+1))
-	if err!=nil {p.failed=true;return p}
-	if len(data)>maxBody {p.truncated=true;return p}
-	kind,_,_:=mime.ParseMediaType(resp.Header.Get("Content-Type"))
-	kind=strings.ToLower(kind)
-	if kind=="application/json" || strings.HasSuffix(kind,"+json") {
-		e:=inventory.Endpoint{Origin:origin(u),Method:"GET",Path:u.EscapedPath(),Evidence:[]string{"http"},StatusCodes:[]int{resp.StatusCode},MediaTypes:[]string{kind},ResponseFields:importer.JSONFields(data)}
-		p.endpoints=append(p.endpoints,e)
-		if resp.StatusCode>=200 && resp.StatusCode<300 {
-			spec:=inventory.New()
-			if importer.OpenAPI(data,spec)==nil {
-				for _,declared:=range spec.Endpoints() {
+	if resp.StatusCode == 429 {
+		p.failed = true
+		p.stopReason = "rate_limited"
+		return p
+	}
+	if resp.StatusCode == 403 {
+		p.failed = true
+		p.stopReason = "access_denied"
+		return p
+	}
+	if resp.StatusCode >= 500 {
+		p.failed = true
+		return p
+	}
+	data, err := io.ReadAll(io.LimitReader(resp.Body, maxBody+1))
+	if err != nil {
+		p.failed = true
+		return p
+	}
+	if len(data) > maxBody {
+		p.truncated = true
+		return p
+	}
+	kind, _, _ := mime.ParseMediaType(resp.Header.Get("Content-Type"))
+	kind = strings.ToLower(kind)
+	if kind == "application/json" || strings.HasSuffix(kind, "+json") {
+		e := inventory.Endpoint{Origin: origin(u), Method: "GET", Path: u.EscapedPath(), Evidence: []string{"http"}, StatusCodes: []int{resp.StatusCode}, MediaTypes: []string{kind}, ResponseFields: importer.JSONFields(data)}
+		p.endpoints = append(p.endpoints, e)
+		if resp.StatusCode >= 200 && resp.StatusCode < 300 {
+			spec := inventory.New()
+			if importer.OpenAPI(data, spec) == nil {
+				for _, declared := range spec.Endpoints() {
 					// The hosting origin does not prove the API server origin.
-					p.endpoints=append(p.endpoints,declared)
+					p.endpoints = append(p.endpoints, declared)
 				}
 			}
 		}
 	}
-	if resp.StatusCode<200 || resp.StatusCode>=300 {return p}
-	p.analyzed=true
-	found,links,limited:=analyzeResource(root,u,kind,data)
-	p.endpoints=append(p.endpoints,found...)
-	p.links=append(p.links,links...)
-	p.truncated=p.truncated||limited
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return p
+	}
+	p.analyzed = true
+	found, links, limited := analyzeResource(root, u, kind, data)
+	p.endpoints = append(p.endpoints, found...)
+	p.links = append(p.links, links...)
+	p.truncated = p.truncated || limited
 	return p
 }
