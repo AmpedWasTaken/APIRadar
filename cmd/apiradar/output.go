@@ -17,6 +17,9 @@ func printEndpoints(out io.Writer, endpoints []inventory.Endpoint, details bool)
 			continue
 		}
 		fmt.Fprintf(out, "    Evidence: %q\n", endpoint.Evidence)
+		if len(endpoint.RouteCategories) > 0 {
+			fmt.Fprintf(out, "    Groups:   %q\n", endpoint.RouteCategories)
+		}
 		for _, indicator := range endpoint.AuthIndicators {
 			fmt.Fprintf(out, "    Auth:     %q\n", indicator)
 		}

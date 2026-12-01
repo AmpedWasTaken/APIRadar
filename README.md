@@ -87,6 +87,10 @@ Analyze supplied application source offline. JavaScript and TypeScript files are
 
 Analyze supplied Go source offline with the standard Go AST parser. The initial analyzer recognizes literal net/http package-level Handle and HandleFunc declarations, including explicit Go 1.22 method patterns and path variables. It records file and line evidence, skips test files and dependency directories, and does not execute application code. Receiver-based routers, dynamic expressions, host-qualified patterns and framework-specific routing are not yet supported; results are static declarations, not runtime verification.
 
+## Route categories
+
+Collected paths are labeled using a small exact-segment dictionary, including API, GraphQL, versioned routes, accounts, catalog, commerce, content, media and search. Categories are derived metadata in JSON and detailed output; they do not prove endpoint behavior and never generate additional requests.
+
 ## Saved inventories
 
 ```sh

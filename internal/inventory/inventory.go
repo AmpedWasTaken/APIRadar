@@ -28,6 +28,7 @@ type Endpoint struct {
 	MediaTypes          []string    `json:"media_types,omitempty"`
 	RequestMediaTypes   []string    `json:"request_media_types,omitempty"`
 	AuthIndicators      []string    `json:"auth_indicators,omitempty"`
+	RouteCategories     []string    `json:"route_categories,omitempty"`
 }
 
 type entry struct {
@@ -150,6 +151,7 @@ func (i *Inventory) Endpoints() []Endpoint {
 	out := make([]Endpoint, 0, len(i.entries))
 	for _, current := range i.entries {
 		e := current.endpoint
+		e.RouteCategories = CategorizePath(e.Path)
 		e.Evidence = slices.Clone(e.Evidence)
 		e.Sources = slices.Clone(e.Sources)
 		e.TemplateCandidates = slices.Clone(e.TemplateCandidates)
