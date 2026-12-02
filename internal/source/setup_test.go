@@ -11,7 +11,11 @@ func TestCompilerConfiguration(t *testing.T) {
 		t.Fatal("relative compiler path accepted")
 	}
 	t.Setenv("APIRADAR_TS_COMPILER", "")
-	if path, err := CompilerPath(""); err != nil || path != "" {
+	expected := ""
+	if bundledAvailable() {
+		expected = BundledCompiler
+	}
+	if path, err := CompilerPath(""); err != nil || path != expected {
 		t.Fatalf("unexpected default: %q %v", path, err)
 	}
 	missing := filepath.Join(t.TempDir(), "missing.js")
