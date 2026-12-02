@@ -235,6 +235,25 @@ const host = {
 const program = ts.createProgram([...files.keys()], options, host);
 const checker = program.getTypeChecker();
 
+function routeMethods(tree) {
+  const found = new Set();
+  for (const statement of tree.statements) {
+    if (!statement.modifiers?.some(mod => mod.kind === ts.SyntaxKind.ExportKeyword) ||
+        statement.modifiers?.some(mod => mod.kind === ts.SyntaxKind.DefaultKeyword)) continue;
+    if (ts.isFunctionDeclaration(statement) && statement.body && methods.has(statement.name?.text)) {
+      found.add(statement.name.text);
+    }
+    if (ts.isVariableStatement(statement)) {
+      for (const declaration of statement.declarationList.declarations) {
+        if (ts.isIdentifier(declaration.name) && methods.has(declaration.name.text) &&
+            declaration.initializer && (ts.isArrowFunction(declaration.initializer) ||
+            ts.isFunctionExpression(declaration.initializer))) found.add(declaration.name.text);
+      }
+    }
+  }
+  return [...found].sort();
+}
+
 function analyze(file) {
   const tree = file.tree;
   const diagnostics = (tree.parseDiagnostics || []).length;
@@ -264,7 +283,8 @@ function analyze(file) {
     ts.forEachChild(node, child => { children.push(child); });
     for (let i = children.length - 1; i >= 0; i--) stack.push(children[i]);
   }
-  return {diagnostics, endpoints, truncated: stack.length > 0};
+  return {diagnostics, endpoints, truncated: stack.length > 0,
+    route_methods: file.route_exports ? routeMethods(tree) : []};
 }
 
 process.stdout.write(JSON.stringify(input.map(analyze)));

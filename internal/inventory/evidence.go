@@ -7,9 +7,9 @@ func ClassifyEvidence(sources []string) string {
 		switch source {
 		case "http", "har":
 			return "observed"
-		case "openapi", "go-source":
+		case "openapi", "go-source", "next-source":
 			declared = true
-		case "resource-reference", "script-source-reference":
+		case "resource-reference", "script-source-reference", "next-route-file":
 			inferred = true
 		}
 	}
