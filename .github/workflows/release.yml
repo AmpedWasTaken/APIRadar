@@ -85,7 +85,7 @@ jobs:
           if-no-files-found: error
 
   publish:
-    if: startsWith(github.ref, 'refs/tags/')
+    if: startsWith(github.ref, 'refs/tags/') || github.ref == 'refs/heads/release/v0.2.0'
     needs: build
     runs-on: ubuntu-latest
     permissions:
@@ -95,12 +95,15 @@ jobs:
         with:
           name: apiradar-release
           path: dist
-      - name: Create draft release
+      - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
           set -euo pipefail
-          gh release create "$GITHUB_REF_NAME" dist/* \
-            --repo "$GITHUB_REPOSITORY" \
-            --verify-tag --draft --generate-notes
+          tag="${GITHUB_REF_NAME#release/}"
+          if [[ "$GITHUB_REF" == refs/tags/* ]]; then
+            gh release create "$tag" dist/* --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes
+          else
+            gh release create "$tag" dist/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --generate-notes
+          fi
