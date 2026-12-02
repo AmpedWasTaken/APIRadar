@@ -33,6 +33,8 @@ func run(args []string, out, stderr io.Writer) error {
 	case "version", "--version":
 		fmt.Fprintln(out, version)
 		return nil
+	case "tui":
+		return tuiCommand(args[1:], out, stderr)
 	case "explore":
 		return exploreCommand(args[1:], out, stderr)
 	case "doctor":
@@ -70,6 +72,7 @@ func printHelp(out io.Writer) {
     import     Read HAR captures or OpenAPI documents
 
   Explore
+    tui        Open the interactive API workspace
     inspect    View endpoints and their evidence
     explore    Browse a saved inventory interactively
     stats      See inventory totals

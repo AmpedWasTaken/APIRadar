@@ -9,15 +9,15 @@ import (
 func TestNextRouteInventory(t *testing.T) {
 	root := t.TempDir()
 	files := map[string]string{
-		"package.json": `{"dependencies":{"next":"15.0.0"}}`,
+		"package.json":                            `{"dependencies":{"next":"15.0.0"}}`,
 		"src/app/(group)/api/items/[id]/route.ts": "export function GET() {}",
 		"src/app/api/files/[[...parts]]/route.ts": "export const POST = () => {}",
-		"src/app/_private/route.ts": "export function GET() {}",
-		"src/app/@slot/route.ts": "export function GET() {}",
-		"src/app/(.)intercept/route.ts": "export function GET() {}",
-		"src/pages/api/status/index.ts": "export default function handler() {}",
-		".next/server/app/route.js": "fetch('/generated')",
-		"src/app/page.tsx": "export default function Page() {}",
+		"src/app/_private/route.ts":               "export function GET() {}",
+		"src/app/@slot/route.ts":                  "export function GET() {}",
+		"src/app/(.)intercept/route.ts":           "export function GET() {}",
+		"src/pages/api/status/index.ts":           "export default function handler() {}",
+		".next/server/app/route.js":               "fetch('/generated')",
+		"src/app/page.tsx":                        "export default function Page() {}",
 	}
 	for name, content := range files {
 		file := filepath.Join(root, filepath.FromSlash(name))

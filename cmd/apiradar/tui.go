@@ -1,0 +1,241 @@
+package main
+
+import (
+	"bufio"
+	"context"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"os"
+	"os/signal"
+	"strings"
+	"time"
+
+	"github.com/AmpedWasTaken/APIRadar/internal/crawl"
+	"github.com/AmpedWasTaken/APIRadar/internal/inventory"
+	"github.com/AmpedWasTaken/APIRadar/internal/source"
+	"golang.org/x/term"
+)
+
+type tuiDone struct {
+	result crawl.Result
+	err    error
+}
+
+func tuiCommand(args []string, out, stderr io.Writer) error {
+	flags := flag.NewFlagSet("tui", flag.ContinueOnError)
+	flags.SetOutput(stderr)
+	file := flags.String("file", "", "Open a saved JSON inventory")
+	target := flags.String("url", "", "Prefill the authorized scan URL")
+	if err := flags.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return nil
+		}
+		return err
+	}
+	if flags.NArg() != 0 {
+		return errors.New("use apiradar tui [--file inventory.json] [--url URL]")
+	}
+	output, ok := out.(*os.File)
+	if !ok || !term.IsTerminal(int(output.Fd())) || !term.IsTerminal(int(os.Stdin.Fd())) {
+		return errors.New("tui requires an interactive terminal")
+	}
+	model := newWorkspace(*target)
+	if *file != "" {
+		entries, err := loadReport(*file)
+		if err != nil {
+			return err
+		}
+		model.entries = entries
+		model.file = *file
+		model.focus = 5
+	}
+	state, err := term.MakeRaw(int(os.Stdin.Fd()))
+	if err != nil {
+		return err
+	}
+	defer term.Restore(int(os.Stdin.Fd()), state)
+	restore, err := enableTerminal(os.Stdin, output)
+	if err != nil {
+		return err
+	}
+	defer restore()
+	fmt.Fprint(out, "\x1b[?1049h\x1b[?25l")
+	defer fmt.Fprint(out, "\x1b[0m\x1b[?25h\x1b[?1049l")
+
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	defer stop()
+	keys := make(chan rune)
+	go readWorkspaceKeys(ctx, os.Stdin, keys)
+	tick := time.NewTicker(150 * time.Millisecond)
+	defer tick.Stop()
+	progress := make(chan crawl.Progress, 1)
+	done := make(chan tuiDone, 1)
+	var cancel context.CancelFunc
+	defer func() {
+		if cancel != nil {
+			cancel()
+		}
+	}()
+	lastFrame := ""
+	for {
+		width, height, err := term.GetSize(int(output.Fd()))
+		if err != nil {
+			return err
+		}
+		frame := model.render(width, height)
+		if frame != lastFrame {
+			fmt.Fprint(out, "\x1b[H", frame, "\x1b[J")
+			lastFrame = frame
+		}
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-tick.C:
+		case p := <-progress:
+			model.progress = p
+		case result := <-done:
+			model.running = false
+			if cancel != nil {
+				cancel()
+				cancel = nil
+			}
+			if result.err != nil {
+				model.status = result.err.Error()
+			} else {
+				model.entries = result.result.Endpoints
+				model.report = &result.result
+				model.selected = 0
+				model.detailOffset = 0
+				model.status = fmt.Sprintf("Complete: %d entries, %d requests", len(model.entries), result.result.Requests)
+				if result.result.Truncated {
+					model.status += " | coverage limited"
+				}
+				if result.result.StopReason != "" {
+					model.status += " | " + result.result.StopReason
+				}
+				model.focus = 5
+			}
+		case key, ok := <-keys:
+			if !ok {
+				return nil
+			}
+			switch model.handle(key) {
+			case "quit":
+				return nil
+			case "cancel":
+				if cancel != nil {
+					cancel()
+					model.status = "Cancelling..."
+				}
+			case "scan":
+				config, err := model.config()
+				if err != nil {
+					model.status = err.Error()
+					break
+				}
+				compiler, err := source.CompilerPath("")
+				if err != nil {
+					model.status = err.Error()
+					break
+				}
+				config.Compiler = compiler
+				config.Progress = func(p crawl.Progress) {
+					select {
+					case progress <- p:
+					default:
+						select {
+						case <-progress:
+						default:
+						}
+						select {
+						case progress <- p:
+						default:
+						}
+					}
+				}
+				scanCtx, scanCancel := context.WithTimeout(ctx, 2*time.Minute)
+				cancel = scanCancel
+				model.running = true
+				model.progress = crawl.Progress{}
+				model.status = "Scanning authorized target..."
+				go func() {
+					result, err := crawl.Scan(scanCtx, config)
+					done <- tuiDone{result: result, err: err}
+				}()
+			case "open":
+				entries, err := loadReport(strings.TrimSpace(model.file))
+				if err != nil {
+					model.status = err.Error()
+					break
+				}
+				model.entries = entries
+				model.report = nil
+				model.selected = 0
+				model.detailOffset = 0
+				model.status = fmt.Sprintf("Loaded %d entries", len(entries))
+				model.focus = 5
+			case "save":
+				var report any = struct {
+					Endpoints []inventory.Endpoint `json:"endpoints"`
+				}{model.entries}
+				if model.report != nil {
+					report = model.report
+				}
+				if err := saveReport(io.Discard, strings.TrimSpace(model.file), report); err != nil {
+					model.status = err.Error()
+				} else {
+					model.status = "Inventory saved"
+				}
+			}
+		}
+	}
+}
+
+const (
+	keyUp rune = 0x110000 + iota
+	keyDown
+	keyLeft
+	keyRight
+	keyBackTab
+)
+
+func readWorkspaceKeys(ctx context.Context, in io.Reader, keys chan<- rune) {
+	defer close(keys)
+	reader := bufio.NewReader(in)
+	for {
+		key, _, err := reader.ReadRune()
+		if err != nil {
+			return
+		}
+		if key == 27 {
+			next, err := reader.ReadByte()
+			if err != nil {
+				return
+			}
+			if next != '[' && next != 'O' {
+				continue
+			}
+			for {
+				end, err := reader.ReadByte()
+				if err != nil {
+					return
+				}
+				if end < 0x40 || end > 0x7e {
+					continue
+				}
+				key = map[byte]rune{'A': keyUp, 'B': keyDown, 'C': keyRight, 'D': keyLeft, 'Z': keyBackTab}[end]
+				break
+			}
+			if key == 0 {
+				continue
+			}
+		}
+		select {
+		case keys <- key:
+		case <-ctx.Done():
+			return
+		}
+	}
+}

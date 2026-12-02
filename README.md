@@ -20,6 +20,8 @@ go install github.com/AmpedWasTaken/APIRadar/cmd/apiradar@main
 
 ## Quick start
 
+Open the interactive terminal workspace with `apiradar tui`, or load a saved inventory with `apiradar tui --file api.json`. Fill the scan form, confirm authorization, and browse collected endpoints and their evidence without leaving the terminal.
+
 ```sh
 apiradar scan --url https://example.test --authorized --out api.json
 apiradar inspect --file api.json
@@ -49,6 +51,7 @@ Classify collected routes, recognize nested resources and group related endpoint
 
 | Command | What it does |
 | --- | --- |
+| `tui` | Interactive scan and inventory workspace |
 | `scan --url <url> --authorized` | Collect API references |
 | `analyze --dir <directory>` | Read local source |
 | `import --har <file>` | Import recorded traffic |
