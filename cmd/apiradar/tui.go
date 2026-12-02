@@ -6,6 +6,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"strconv"
 	"io"
 	"os"
 	"os/signal"
@@ -28,6 +29,7 @@ func tuiCommand(args []string, out, stderr io.Writer) error {
 	flags.SetOutput(stderr)
 	file := flags.String("file", "", "Open a saved JSON inventory")
 	target := flags.String("url", "", "Prefill the authorized scan URL")
+	project := flags.String("project", "", "Named local workspace (automatically save scan history)")
 	if err := flags.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return nil
@@ -35,13 +37,27 @@ func tuiCommand(args []string, out, stderr io.Writer) error {
 		return err
 	}
 	if flags.NArg() != 0 {
-		return errors.New("use apiradar tui [--file inventory.json] [--url URL]")
+		return errors.New("use apiradar tui [--file inventory.json] [--url URL] [--project NAME]")
 	}
 	output, ok := out.(*os.File)
 	if !ok || !term.IsTerminal(int(output.Fd())) || !term.IsTerminal(int(os.Stdin.Fd())) {
 		return errors.New("tui requires an interactive terminal")
 	}
 	model := newWorkspace(*target)
+	if *project != "" {
+		store, err := openWorkspaceStore(*project)
+		if err != nil {
+			return err
+		}
+		model.store = store
+		if err := model.refreshHistory(); err != nil {
+			return err
+		}
+		if len(model.history) > 0 && *file == "" {
+			model.tab, model.focus = 4, 7
+			model.status = "Choose a saved scan from project history."
+		}
+	}
 	if *file != "" {
 		entries, err := loadReport(*file)
 		if err != nil {
@@ -61,12 +77,12 @@ func tuiCommand(args []string, out, stderr io.Writer) error {
 		return err
 	}
 	defer restore()
-	fmt.Fprint(out, "\x1b[?1049h\x1b[?25l")
-	defer fmt.Fprint(out, "\x1b[0m\x1b[?25h\x1b[?1049l")
+	fmt.Fprint(out, "\x1b[?1049h\x1b[?25l\x1b[?1000h\x1b[?1006h")
+	defer fmt.Fprint(out, "\x1b[?1006l\x1b[?1000l\x1b[0m\x1b[?25h\x1b[?1049l")
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
-	keys := make(chan rune)
+	keys := make(chan workspaceInput)
 	go readWorkspaceKeys(ctx, os.Stdin, keys)
 	tick := time.NewTicker(150 * time.Millisecond)
 	defer tick.Stop()
@@ -116,12 +132,28 @@ func tuiCommand(args []string, out, stderr io.Writer) error {
 					model.status += " | " + result.result.StopReason
 				}
 				model.focus = 5
+				model.tab = 0
+				if model.store != nil {
+					if err := model.store.save(result.result); err != nil {
+						model.status += " | history save failed: " + err.Error()
+					} else if err := model.refreshHistory(); err != nil {
+						model.status += " | history refresh failed: " + err.Error()
+					} else {
+						model.status += " | saved to project"
+					}
+				}
 			}
 		case key, ok := <-keys:
 			if !ok {
 				return nil
 			}
-			switch model.handle(key) {
+			var action string
+			if key.mouse != nil {
+				action = model.handleMouse(*key.mouse, width, height)
+			} else {
+				action = model.handle(key.key)
+			}
+			switch action {
 			case "quit":
 				return nil
 			case "cancel":
@@ -158,12 +190,17 @@ func tuiCommand(args []string, out, stderr io.Writer) error {
 				scanCtx, scanCancel := context.WithTimeout(ctx, 2*time.Minute)
 				cancel = scanCancel
 				model.running = true
+				model.authorized = false
 				model.progress = crawl.Progress{}
 				model.status = "Scanning authorized target..."
 				go func() {
 					result, err := crawl.Scan(scanCtx, config)
 					done <- tuiDone{result: result, err: err}
 				}()
+			case "history":
+				if err := model.loadHistory(); err != nil {
+					model.status = err.Error()
+				}
 			case "open":
 				entries, err := loadReport(strings.TrimSpace(model.file))
 				if err != nil {
@@ -201,7 +238,37 @@ const (
 	keyBackTab
 )
 
-func readWorkspaceKeys(ctx context.Context, in io.Reader, keys chan<- rune) {
+type workspaceInput struct {
+	key   rune
+	mouse *workspaceMouse
+}
+
+type workspaceMouse struct {
+	button int
+	x, y   int
+}
+
+func parseWorkspaceMouse(sequence string) *workspaceMouse {
+	if !strings.HasPrefix(sequence, "<") {
+		return nil
+	}
+	parts := strings.Split(sequence[1:], ";")
+	if len(parts) != 3 {
+		return nil
+	}
+	button, e1 := strconv.Atoi(parts[0])
+	x, e2 := strconv.Atoi(parts[1])
+	y, e3 := strconv.Atoi(parts[2])
+	if e1 != nil || e2 != nil || e3 != nil || x < 1 || y < 1 {
+		return nil
+	}
+	if button != 0 && button != 64 && button != 65 {
+		return nil
+	}
+	return &workspaceMouse{button: button, x: x, y: y}
+}
+
+func readWorkspaceKeys(ctx context.Context, in io.Reader, keys chan<- workspaceInput) {
 	defer close(keys)
 	reader := bufio.NewReader(in)
 	for {
@@ -209,6 +276,7 @@ func readWorkspaceKeys(ctx context.Context, in io.Reader, keys chan<- rune) {
 		if err != nil {
 			return
 		}
+		event := workspaceInput{key: key}
 		if key == 27 {
 			next, err := reader.ReadByte()
 			if err != nil {
@@ -217,23 +285,30 @@ func readWorkspaceKeys(ctx context.Context, in io.Reader, keys chan<- rune) {
 			if next != '[' && next != 'O' {
 				continue
 			}
+			var seq strings.Builder
 			for {
 				end, err := reader.ReadByte()
 				if err != nil {
 					return
 				}
 				if end < 0x40 || end > 0x7e {
+					if seq.Len() < 64 {
+						seq.WriteByte(end)
+					}
 					continue
 				}
-				key = map[byte]rune{'A': keyUp, 'B': keyDown, 'C': keyRight, 'D': keyLeft, 'Z': keyBackTab}[end]
+				event.key = map[byte]rune{'A': keyUp, 'B': keyDown, 'C': keyRight, 'D': keyLeft, 'Z': keyBackTab}[end]
+				if end == 'M' && seq.Len() < 64 {
+					event.mouse = parseWorkspaceMouse(seq.String())
+				}
 				break
 			}
-			if key == 0 {
+			if event.key == 0 && event.mouse == nil {
 				continue
 			}
 		}
 		select {
-		case keys <- key:
+		case keys <- event:
 		case <-ctx.Done():
 			return
 		}

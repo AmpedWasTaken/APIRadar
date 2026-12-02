@@ -20,7 +20,7 @@ go install github.com/AmpedWasTaken/APIRadar/cmd/apiradar@main
 
 ## Quick start
 
-Open the interactive terminal workspace with `apiradar tui`, or load a saved inventory with `apiradar tui --file api.json`. Fill the scan form, confirm authorization, and browse collected endpoints and their evidence without leaving the terminal.
+Open the interactive terminal workspace with `apiradar tui`, or load a saved inventory with `apiradar tui --file api.json`. Fill the scan form, confirm authorization, and browse collected endpoints and their evidence without leaving the terminal. Mouse navigation works in compatible VT terminals. Use `apiradar tui --project my-project` to automatically save completed or partial scan reports locally, then Ctrl+L to reopen recent scans. Project storage is opt-in and reports may contain sensitive application details.
 
 ```sh
 apiradar scan --url https://example.test --authorized --out api.json
