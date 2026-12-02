@@ -10,6 +10,10 @@ API reconnaissance and discovery in Go. Collect routes, understand their structu
 
 ## Install
 
+Download the binary for your OS from [GitHub Releases](https://github.com/AmpedWasTaken/APIRadar/releases). Release binaries built with the bundled runtime include TypeScript AST support automatically, without Node.js, npm, or configuration.
+
+For a lightweight source build:
+
 ```sh
 go install github.com/AmpedWasTaken/APIRadar/cmd/apiradar@main
 ```
@@ -36,7 +40,7 @@ Classify collected routes, recognize nested resources and group related endpoint
 ## Features
 
 - Recursive discovery of linked application resources.
-- Go, JavaScript and TypeScript source analysis, with optional compiler-backed AST mode.
+- Go, JavaScript and TypeScript source analysis, with bundled compiler-backed AST mode in official releases.
 - HAR and OpenAPI imports, request and response field analysis.
 - Resource families, schema fingerprints and inventory comparison.
 - Deterministic JSON reports and draft OpenAPI export.

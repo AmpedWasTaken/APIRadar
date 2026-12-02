@@ -40,6 +40,8 @@ jobs:
         run: |
           npm install --prefix "$RUNNER_TEMP/apiradar-ts" --ignore-scripts --no-audit --no-fund typescript@5.9.3
           APIRADAR_TS_COMPILER="$RUNNER_TEMP/apiradar-ts/node_modules/typescript/lib/typescript.js" go test ./internal/source ./internal/crawl -run "TestTypeScript|TestCrawlAST" -v
+      - name: Install build-time compiler
+        run: npm install --prefix "$RUNNER_TEMP/apiradar-bundle" --ignore-scripts --no-audit --no-fund typescript@5.9.3
       - name: Build archives
         shell: bash
         run: |
@@ -53,20 +55,24 @@ jobs:
               if [ "$os" = windows ]; then
                 binary=apiradar.exe
               fi
-              GOOS="$os" GOARCH="$arch" go build -trimpath \
+              bash scripts/pack-runtime.sh "$os" "$arch" "$RUNNER_TEMP/apiradar-bundle/node_modules/typescript"
+              GOOS="$os" GOARCH="$arch" go build -tags bundled_ast -trimpath \
                 -ldflags "-s -w -X main.version=${RELEASE_VERSION}" \
                 -o "$work/$binary" ./cmd/apiradar
               cp README.md "$work/"
               cp -r docs "$work/"
               cp -r assets "$work/"
+              mkdir -p "$work/licenses"
+              cp internal/source/runtime/*LICENSE internal/source/runtime/*NOTICES "$work/licenses/"
               if [ "$os" = linux ] && [ "$arch" = amd64 ]; then
                 test "$("$work/$binary" version)" = "$RELEASE_VERSION"
                 "$work/$binary" --help > /dev/null
+                PATH="$work" "$work/$binary" doctor | grep -q "bundled TypeScript AST"
               fi
               if [ "$os" = windows ]; then
-                (cd "$work" && zip -qr "$GITHUB_WORKSPACE/dist/$name.zip" "$binary" README.md docs assets)
+                (cd "$work" && zip -qr "$GITHUB_WORKSPACE/dist/$name.zip" "$binary" README.md docs assets licenses)
               else
-                tar -czf "dist/$name.tar.gz" -C "$work" "$binary" README.md docs assets
+                tar -czf "dist/$name.tar.gz" -C "$work" "$binary" README.md docs assets licenses
               fi
               rm -rf "$work"
             done

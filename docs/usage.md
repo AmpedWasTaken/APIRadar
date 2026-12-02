@@ -38,6 +38,6 @@ Route a scan through a fixed inspection proxy, such as Burp Suite or ZAP. HTTPS 
 
 The crawler processes new resource links until the queue is empty or a configured limit is reached. Cycles are deduplicated. Candidate API methods remain unknown unless separately observed or declared. Resource references are not treated as verified requests.
 
-## Optional AST analysis
+## Automatic AST analysis
 
-Configure `APIRADAR_TS_COMPILER` once (see [source analysis](source-analysis.md)) or pass `--ts-compiler` to scan. The same parser processes already downloaded JavaScript resources, up to 128 files and 16 MiB, without executing code or scheduling extra requests. Source-derived routes have no assumed runtime origin. AST failures retain existing inventory records, fall back to lightweight analysis when possible, and mark coverage limited. Scan summaries report downloaded script resources, lightweight analysis counts and whether AST analysis was enabled.
+Official bundled release binaries enable AST analysis automatically. For a lightweight source build, optionally configure `APIRADAR_TS_COMPILER` (see [source analysis](source-analysis.md)) or pass `--ts-compiler` to scan. The same parser processes already downloaded JavaScript resources, up to 128 files and 16 MiB, without executing code or scheduling extra requests. Source-derived routes have no assumed runtime origin. AST failures retain existing inventory records, fall back to lightweight analysis when possible, and mark coverage limited. Scan summaries report downloaded script resources, lightweight analysis counts and whether AST analysis was enabled.

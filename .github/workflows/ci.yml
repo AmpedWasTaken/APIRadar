@@ -39,3 +39,12 @@ jobs:
         run: |
           npm install --prefix "$RUNNER_TEMP/apiradar-ts" --ignore-scripts --no-audit --no-fund typescript@5.9.3
           APIRADAR_TS_COMPILER="$RUNNER_TEMP/apiradar-ts/node_modules/typescript/lib/typescript.js" go test ./internal/source ./internal/crawl -run "TestTypeScript|TestCrawlAST" -v
+
+      - name: Test self-contained AST release
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          bash scripts/pack-runtime.sh linux amd64 "$RUNNER_TEMP/apiradar-ts/node_modules/typescript"
+          go test -tags bundled_ast ./internal/source -run 'TestBundledCompiler|TestCompilerConfiguration' -v
+          go build -tags bundled_ast -o "$RUNNER_TEMP/apiradar-bundled" ./cmd/apiradar
+          PATH="$RUNNER_TEMP/empty" "$RUNNER_TEMP/apiradar-bundled" doctor | grep -q "bundled TypeScript AST"
