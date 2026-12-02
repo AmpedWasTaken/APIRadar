@@ -40,8 +40,8 @@ func tuiCell(text string, width int, color string) string {
 
 func (m *workspace) render(width, height int) string {
 	width, height = min(width, 240), min(height, 100)
-	if width < 70 || height < 18 {
-		return "APIRADAR | Resize terminal to at least 70 x 18. Ctrl+Q quits."
+	if width < 70 || height < 22 {
+		return "APIRADAR | Resize terminal to at least 70 x 22. Ctrl+Q quits."
 	}
 	width--
 	left := 28
@@ -58,8 +58,8 @@ func (m *workspace) render(width, height int) string {
 	if m.authorized {
 		check = "[x]"
 	}
-	form = append(form, check+" Authorized", "Ctrl+R  Start scan", "", "INVENTORY FILE", m.file, "Ctrl+O  Open", "Ctrl+S  Save")
-	formFocus := map[int]int{0: 3, 1: 5, 2: 6, 3: 7, 4: 9, 8: 13}
+	form = append(form, check+" Authorized", "[ Start scan ]  Ctrl+R", "", "INVENTORY FILE", m.file, "Ctrl+O  Open", "Ctrl+S  Save")
+	formFocus := map[int]int{0: 3, 1: 5, 2: 6, 3: 7, 4: 9, 8: 13, 9: 10}
 	entries := m.filtered()
 	m.selected = max(0, min(m.selected, len(entries)-1))
 	listRows := body - 3
@@ -72,7 +72,7 @@ func (m *workspace) render(width, height int) string {
 		ac, bc, cc := "", "", ""
 		if i < len(form) {
 			a = " " + form[i]
-			if i == 0 || i == 12 {
+			if i == 0 || i == 10 || i == 12 {
 				ac = tuiAccent
 			}
 			if row, ok := formFocus[m.focus]; ok && row == i {
@@ -98,6 +98,17 @@ func (m *workspace) render(width, height int) string {
 				b = fmt.Sprintf(" %-7s %s", terminalText(e.Method), e.Path)
 				if index == m.selected {
 					bc = tuiSelected
+				} else {
+					switch e.Method {
+					case "GET":
+						bc = "\x1b[38;5;78m"
+					case "POST":
+						bc = "\x1b[38;5;221m"
+					case "PUT", "PATCH":
+						bc = "\x1b[38;5;75m"
+					case "DELETE":
+						bc = "\x1b[38;5;203m"
+					}
 				}
 			} else if i == 3 && len(entries) == 0 {
 				b = " No matching endpoints"

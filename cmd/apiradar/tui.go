@@ -48,6 +48,7 @@ func tuiCommand(args []string, out, stderr io.Writer) error {
 			return err
 		}
 		model.entries = entries
+		model.file = *file
 		model.focus = 5
 	}
 	state, err := term.MakeRaw(int(os.Stdin.Fd()))
@@ -77,12 +78,17 @@ func tuiCommand(args []string, out, stderr io.Writer) error {
 			cancel()
 		}
 	}()
+	lastFrame := ""
 	for {
 		width, height, err := term.GetSize(int(output.Fd()))
 		if err != nil {
 			return err
 		}
-		fmt.Fprint(out, "\x1b[H\x1b[2J", model.render(width, height))
+		frame := model.render(width, height)
+		if frame != lastFrame {
+			fmt.Fprint(out, "\x1b[H", frame, "\x1b[J")
+			lastFrame = frame
+		}
 		select {
 		case <-ctx.Done():
 			return nil

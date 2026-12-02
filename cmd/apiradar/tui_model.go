@@ -97,18 +97,20 @@ func (m *workspace) handle(key rune) string {
 			return "save"
 		}
 	case 9:
-		m.focus = (m.focus + 1) % 9
+		m.focus = (m.focus + 1) % 10
 	case keyBackTab:
-		m.focus = (m.focus + 8) % 9
+		m.focus = (m.focus + 9) % 10
 	case 13, 10:
 		if m.focus == 4 && !m.running {
 			m.authorized = !m.authorized
 		} else if m.focus == 5 {
 			m.focus = 7
+		} else if m.focus == 9 && !m.running {
+			return "scan"
 		} else if m.focus == 8 && !m.running {
 			return "open"
 		} else {
-			m.focus = (m.focus + 1) % 9
+			m.focus = (m.focus + 1) % 10
 		}
 	case keyUp, keyDown:
 		delta := 1
@@ -122,7 +124,7 @@ func (m *workspace) handle(key rune) string {
 		case 7:
 			m.detailOffset = max(0, min(len(m.detailLines())-1, m.detailOffset+delta))
 		default:
-			m.focus = (m.focus + delta + 9) % 9
+			m.focus = (m.focus + delta + 10) % 10
 		}
 	case keyLeft, keyRight:
 		if m.focus == 7 {
