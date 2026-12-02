@@ -27,6 +27,9 @@ type workspace struct {
 	running      bool
 	progress     crawl.Progress
 	status       string
+	store        *workspaceStore
+	history      []string
+	historyIndex int
 }
 
 func newWorkspace(target string) *workspace {
@@ -96,6 +99,8 @@ func (m *workspace) handle(key rune) string {
 		if !m.running {
 			return "save"
 		}
+	case 12:
+		m.tab, m.focus, m.detailOffset = 4, 7, 0
 	case 9:
 		m.focus = (m.focus + 1) % 10
 	case keyBackTab:
@@ -105,6 +110,8 @@ func (m *workspace) handle(key rune) string {
 			m.authorized = !m.authorized
 		} else if m.focus == 5 {
 			m.focus = 7
+		} else if m.focus == 7 && m.tab == 4 && !m.running {
+			return "history"
 		} else if m.focus == 9 && !m.running {
 			return "scan"
 		} else if m.focus == 8 && !m.running {
@@ -122,7 +129,11 @@ func (m *workspace) handle(key rune) string {
 			m.selected = max(0, min(len(m.filtered())-1, m.selected+delta))
 			m.detailOffset = 0
 		case 7:
-			m.detailOffset = max(0, min(len(m.detailLines())-1, m.detailOffset+delta))
+			if m.tab == 4 {
+				m.historyIndex = max(0, min(len(m.history)-1, m.historyIndex+delta))
+			} else {
+				m.detailOffset = max(0, min(len(m.detailLines())-1, m.detailOffset+delta))
+			}
 		default:
 			m.focus = (m.focus + delta + 10) % 10
 		}
@@ -132,7 +143,7 @@ func (m *workspace) handle(key rune) string {
 			if key == keyLeft {
 				delta = -1
 			}
-			m.tab = (m.tab + delta + 4) % 4
+			m.tab = (m.tab + delta + 5) % 5
 			m.detailOffset = 0
 		}
 	default:
@@ -180,6 +191,23 @@ func (m *workspace) handle(key rune) string {
 }
 
 func (m *workspace) detailLines() []string {
+	if m.tab == 4 {
+		if m.store == nil {
+			return []string{"No project selected.", "Start with --project NAME."}
+		}
+		if len(m.history) == 0 {
+			return []string{"No scans saved yet."}
+		}
+		lines := make([]string, 0, len(m.history))
+		for i, name := range m.history {
+			marker := "  "
+			if i == m.historyIndex {
+				marker = "> "
+			}
+			lines = append(lines, marker+strings.TrimSuffix(name, ".json"))
+		}
+		return lines
+	}
 	entries := m.filtered()
 	if len(entries) == 0 {
 		return []string{"No endpoints selected.", "Scan a URL or open a JSON inventory."}
@@ -277,6 +305,13 @@ func (m *workspace) handleMouse(event workspaceMouse, width, height int) string 
 		}
 		if event.button == 65 {
 			return m.handle(keyDown)
+		}
+		if m.tab == 4 && row >= 3 && !m.running {
+			index := m.detailOffset + row - 3
+			if index < len(m.history) {
+				m.historyIndex = index
+				return "history"
+			}
 		}
 		if row == 1 {
 			if event.x-left-middle-2 <= 3 {

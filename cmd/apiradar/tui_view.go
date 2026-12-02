@@ -61,7 +61,11 @@ func (m *workspace) render(width, height int) string {
 	}
 	width = left + middle + right + 2
 	var output []string
-	output = append(output, tuiCell("  APIRADAR  /  API workspace", width, tuiAccent), tuiCell("  Scan   /   Inventory   /   Inspector", width, tuiMuted))
+	heading := "  APIRADAR  /  API workspace"
+	if m.store != nil {
+		heading += "  /  " + m.store.name
+	}
+	output = append(output, tuiCell(heading, width, tuiAccent), tuiCell("  Scan   /   Inventory   /   Inspector", width, tuiMuted))
 	form := []string{"SCAN CONFIGURATION", "", "Target URL", m.target, "", "Workers: " + m.workers, "Max requests: " + m.pages, "Depth: " + m.depth, ""}
 	check := "[ ]"
 	if m.authorized {
@@ -73,9 +77,12 @@ func (m *workspace) render(width, height int) string {
 	m.selected = max(0, min(m.selected, len(entries)-1))
 	listRows := body - 3
 	first := max(0, m.selected-listRows+1)
-	tabs := []string{"Overview", "Params", "Response", "Evidence"}
+	tabs := []string{"Overview", "Params", "Response", "Evidence", "History"}
 	details := m.detailLines()
 	m.detailOffset = max(0, min(m.detailOffset, len(details)-1))
+	if m.tab == 4 {
+		m.detailOffset = max(0, m.historyIndex-(body-3)+1)
+	}
 	for i := 0; i < body; i++ {
 		a, b, c := "", "", ""
 		ac, bc, cc := "", "", ""
@@ -129,17 +136,23 @@ func (m *workspace) render(width, height int) string {
 			c = " INSPECTOR"
 			cc = tuiAccent
 		case 1:
-			c = fmt.Sprintf(" < %s >  %d/4", tabs[m.tab], m.tab+1)
+			c = fmt.Sprintf(" < %s >  %d/5", tabs[m.tab], m.tab+1)
 			if m.focus == 7 {
 				cc = tuiSelected
 			}
 		case 2:
-			c = " " + strings.Join(tabs, " / ")
+			c = " Left / Right to switch tabs"
+			if m.tab == 4 {
+				c = " Enter or click to open a scan"
+			}
 			cc = tuiMuted
 		default:
 			index := m.detailOffset + i - 3
 			if index < len(details) {
 				c = " " + details[index]
+				if m.tab == 4 && len(m.history) > 0 && index == m.historyIndex {
+					cc = tuiSelected
+				}
 			}
 		}
 		output = append(output, tuiCell(a, left, ac)+tuiCell("|", 1, tuiMuted)+tuiCell(b, middle, bc)+tuiCell("|", 1, tuiMuted)+tuiCell(c, right, cc))
@@ -150,6 +163,6 @@ func (m *workspace) render(width, height int) string {
 		status = fmt.Sprintf("Scanning | %d requests | %d resources | %d entries | %d queued | %d errors", p.Requests, p.Resources, p.Entries, p.Queued, p.Errors)
 	}
 	output = append(output, tuiCell(" "+status, width, tuiAccent),
-		tuiCell(" Mouse / Tab  focus   Arrows  navigate   Ctrl+C  cancel   Ctrl+Q  quit", width, tuiMuted))
+		tuiCell(" Mouse / Tab  focus   Ctrl+L  history   Ctrl+C  cancel   Ctrl+Q  quit", width, tuiMuted))
 	return strings.Join(output, "\r\n")
 }

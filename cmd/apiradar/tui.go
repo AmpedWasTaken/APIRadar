@@ -29,6 +29,7 @@ func tuiCommand(args []string, out, stderr io.Writer) error {
 	flags.SetOutput(stderr)
 	file := flags.String("file", "", "Open a saved JSON inventory")
 	target := flags.String("url", "", "Prefill the authorized scan URL")
+	project := flags.String("project", "", "Named local workspace (automatically save scan history)")
 	if err := flags.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return nil
@@ -36,13 +37,27 @@ func tuiCommand(args []string, out, stderr io.Writer) error {
 		return err
 	}
 	if flags.NArg() != 0 {
-		return errors.New("use apiradar tui [--file inventory.json] [--url URL]")
+		return errors.New("use apiradar tui [--file inventory.json] [--url URL] [--project NAME]")
 	}
 	output, ok := out.(*os.File)
 	if !ok || !term.IsTerminal(int(output.Fd())) || !term.IsTerminal(int(os.Stdin.Fd())) {
 		return errors.New("tui requires an interactive terminal")
 	}
 	model := newWorkspace(*target)
+	if *project != "" {
+		store, err := openWorkspaceStore(*project)
+		if err != nil {
+			return err
+		}
+		model.store = store
+		if err := model.refreshHistory(); err != nil {
+			return err
+		}
+		if len(model.history) > 0 && *file == "" {
+			model.tab, model.focus = 4, 7
+			model.status = "Choose a saved scan from project history."
+		}
+	}
 	if *file != "" {
 		entries, err := loadReport(*file)
 		if err != nil {
@@ -117,6 +132,16 @@ func tuiCommand(args []string, out, stderr io.Writer) error {
 					model.status += " | " + result.result.StopReason
 				}
 				model.focus = 5
+				model.tab = 0
+				if model.store != nil {
+					if err := model.store.save(result.result); err != nil {
+						model.status += " | history save failed: " + err.Error()
+					} else if err := model.refreshHistory(); err != nil {
+						model.status += " | history refresh failed: " + err.Error()
+					} else {
+						model.status += " | saved to project"
+					}
+				}
 			}
 		case key, ok := <-keys:
 			if !ok {
@@ -165,12 +190,17 @@ func tuiCommand(args []string, out, stderr io.Writer) error {
 				scanCtx, scanCancel := context.WithTimeout(ctx, 2*time.Minute)
 				cancel = scanCancel
 				model.running = true
+				model.authorized = false
 				model.progress = crawl.Progress{}
 				model.status = "Scanning authorized target..."
 				go func() {
 					result, err := crawl.Scan(scanCtx, config)
 					done <- tuiDone{result: result, err: err}
 				}()
+			case "history":
+				if err := model.loadHistory(); err != nil {
+					model.status = err.Error()
+				}
 			case "open":
 				entries, err := loadReport(strings.TrimSpace(model.file))
 				if err != nil {
