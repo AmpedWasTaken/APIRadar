@@ -4,3 +4,5 @@
 /apiradar.exe
 *.har
 apiradar.json
+
+/internal/source/runtime/

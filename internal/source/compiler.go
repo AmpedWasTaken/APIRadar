@@ -58,12 +58,14 @@ type ScriptOutput = scriptOutput
 
 // AnalyzeScriptBatch performs bounded, offline analysis of supplied script text.
 func AnalyzeScriptBatch(parent context.Context, compiler string, inputs []ScriptInput) ([]ScriptOutput, error) {
-	if !filepath.IsAbs(compiler) {
-		return nil, errors.New("provide an absolute path to a trusted TypeScript compiler JS file")
-	}
-	info, err := os.Stat(compiler)
-	if err != nil || !info.Mode().IsRegular() {
-		return nil, errors.New("TypeScript compiler file unavailable")
+	if compiler != BundledCompiler {
+		if !filepath.IsAbs(compiler) {
+			return nil, errors.New("provide an absolute path to a trusted TypeScript compiler JS file")
+		}
+		info, err := os.Stat(compiler)
+		if err != nil || !info.Mode().IsRegular() {
+			return nil, errors.New("TypeScript compiler file unavailable")
+		}
 	}
 	if len(inputs) > maxCompilerFiles {
 		return nil, errors.New("AST input exceeds file limit")
@@ -81,12 +83,21 @@ func AnalyzeScriptBatch(parent context.Context, compiler string, inputs []Script
 	}
 	ctx, cancel := context.WithTimeout(parent, 90*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "node", "--max-old-space-size=384", "-e", compilerScript, "--", compiler)
+	node := "node"
+	if compiler == BundledCompiler {
+		var cleanup func()
+		node, compiler, cleanup, err = unpackRuntime()
+		if err != nil {
+			return nil, err
+		}
+		defer cleanup()
+	}
+	cmd := exec.CommandContext(ctx, node, "--max-old-space-size=384", "-e", compilerScript, "--", compiler)
 	cmd.Stdin = bytes.NewReader(data)
 	cmd.Env = []string{}
 	for _, entry := range os.Environ() {
 		key := strings.ToUpper(strings.SplitN(entry, "=", 2)[0])
-		if key != "NODE_OPTIONS" && key != "NODE_PATH" {
+		if !strings.HasPrefix(key, "NODE_") {
 			cmd.Env = append(cmd.Env, entry)
 		}
 	}

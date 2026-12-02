@@ -7,14 +7,19 @@ import (
 	"path/filepath"
 )
 
-// CompilerPath uses only explicit user configuration. It never searches the
-// application being analyzed or loads its dependencies.
+const BundledCompiler = "bundled"
+
+// CompilerPath prefers explicit configuration, then the release's embedded
+// compiler. It never searches the application being analyzed.
 func CompilerPath(explicit string) (string, error) {
 	path := explicit
 	if path == "" {
 		path = os.Getenv("APIRADAR_TS_COMPILER")
 	}
 	if path == "" {
+		if bundledAvailable() {
+			return BundledCompiler, nil
+		}
 		return "", nil
 	}
 	if !filepath.IsAbs(path) {

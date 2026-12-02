@@ -107,7 +107,7 @@ func scanCommand(args []string, out, stderr io.Writer) error {
 	}
 	fmt.Fprintf(out, "  Scripts: %d resources | %d lightweight analyses\n", result.Coverage.ScriptResources, result.Coverage.LexicalScripts)
 	if !result.AST.Enabled {
-		fmt.Fprintln(out, "  AST: disabled (run apiradar doctor to configure)")
+		fmt.Fprintln(out, "  AST: unavailable in this build (use an official release binary)")
 	}
 	if result.AST.Enabled {
 		fmt.Fprintf(out, "  AST: %d scripts analyzed | %d skipped | %d parse diagnostics\n", result.AST.Analyzed, result.AST.Skipped, result.AST.Diagnostics)

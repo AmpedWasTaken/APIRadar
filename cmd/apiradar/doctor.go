@@ -5,7 +5,6 @@ import (
 	"flag"
 	"fmt"
 	"io"
-	"os/exec"
 
 	"github.com/AmpedWasTaken/APIRadar/internal/source"
 )
@@ -25,18 +24,15 @@ func doctorCommand(args []string, out, stderr io.Writer) error {
 	}
 	fmt.Fprintln(out, banner)
 	fmt.Fprintf(out, "\n  Version: %s\n", version)
-	if _, err := exec.LookPath("node"); err != nil {
-		fmt.Fprintln(out, "  Node.js: not found (optional)")
-	} else {
-		fmt.Fprintln(out, "  Node.js: available")
-	}
 	path, err := source.CompilerPath(*compiler)
 	if err != nil {
 		return err
 	}
-	if path == "" {
-		fmt.Fprintln(out, "  Script parser: lightweight")
-		fmt.Fprintln(out, "  Set APIRADAR_TS_COMPILER to the absolute path of a trusted typescript.js file for AST mode.")
+	if path == source.BundledCompiler {
+		fmt.Fprintln(out, "  Script parser: bundled TypeScript AST (no setup required)")
+	} else if path == "" {
+		fmt.Fprintln(out, "  Script parser: lightweight (source build)")
+		fmt.Fprintln(out, "  Official release binaries include the AST runtime.")
 	} else {
 		fmt.Fprintln(out, "  Script parser: AST configured")
 		fmt.Fprintf(out, "  Compiler: %q\n", path)
