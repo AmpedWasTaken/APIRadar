@@ -20,7 +20,7 @@ apiradar scan --url https://example.test --authorized
 apiradar scan --url https://example.test --authorized --details --json
 ```
 
-The scan uses an HTML5 tokenizer for link attributes and follows same-origin HTML links, JavaScript imports, CSS imports and referenced static JSON/JS/CSS resources recursively. It recognizes JSON responses and reports API-looking literals as candidates with source paths and query parameter names. Dynamic code execution and unlinked server files are not covered. It only sends GET requests, does not follow redirects or query-bearing links, and does not probe candidate paths. Defaults: 4 workers, 100 requests, depth 3. Use `--workers`, `--max-pages`, and `--depth` to adjust the bounds. Only scan authorized environments; GET requests can still have side effects on improperly designed servers. A scan is not an exhaustive API inventory.
+The scan uses an HTML5 tokenizer for link attributes and follows same-origin HTML links, JavaScript imports, CSS imports and referenced static JSON/JS/CSS resources recursively. It recognizes JSON responses and reports API-looking literals as candidates with source paths and query parameter names. By default, downloaded scripts also receive lightweight analysis of literal fetch and axios calls, including paths without an API prefix. Source references do not establish the runtime origin. Dynamic code execution and unlinked server files are not covered. It only sends GET requests, does not follow redirects or query-bearing links, and does not probe candidate paths. Defaults: 4 workers, 100 requests, depth 3. Use `--workers`, `--max-pages`, and `--depth` to adjust the bounds. Only scan authorized environments; GET requests can still have side effects on improperly designed servers. A scan is not an exhaustive API inventory.
 
 ## Scan progress
 
@@ -40,4 +40,4 @@ The crawler processes new resource links until the queue is empty or a configure
 
 ## Optional AST analysis
 
-Configure `APIRADAR_TS_COMPILER` once (see [source analysis](source-analysis.md)) or pass `--ts-compiler` to scan. The same parser processes already downloaded JavaScript resources, up to 128 files and 16 MiB, without executing code or scheduling extra requests. Source-derived routes have no assumed runtime origin. AST failures retain existing inventory records and mark coverage limited.
+Configure `APIRADAR_TS_COMPILER` once (see [source analysis](source-analysis.md)) or pass `--ts-compiler` to scan. The same parser processes already downloaded JavaScript resources, up to 128 files and 16 MiB, without executing code or scheduling extra requests. Source-derived routes have no assumed runtime origin. AST failures retain existing inventory records, fall back to lightweight analysis when possible, and mark coverage limited. Scan summaries report downloaded script resources, lightweight analysis counts and whether AST analysis was enabled.
