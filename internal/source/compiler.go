@@ -23,15 +23,17 @@ const maxCompilerBytes = 32 << 20
 const maxCompilerFiles = 1000
 
 type scriptInput struct {
-	File   string `json:"file"`
-	Source string `json:"source"`
+	File         string `json:"file"`
+	Source       string `json:"source"`
+	RouteExports bool   `json:"route_exports,omitempty"`
 }
 
 type scriptOutput struct {
-	Diagnostics int                  `json:"diagnostics"`
-	Endpoints   []inventory.Endpoint `json:"endpoints"`
-	Truncated   bool                 `json:"truncated"`
-	Issues      []ParseIssue         `json:"issues,omitempty"`
+	Diagnostics  int                  `json:"diagnostics"`
+	Endpoints    []inventory.Endpoint `json:"endpoints"`
+	Truncated    bool                 `json:"truncated"`
+	Issues       []ParseIssue         `json:"issues,omitempty"`
+	RouteMethods []string             `json:"route_methods,omitempty"`
 }
 
 type boundedBuffer struct {

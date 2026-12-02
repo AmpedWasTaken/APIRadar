@@ -49,12 +49,16 @@ func AnalyzeWithCompiler(root, compiler string) (Result, error) {
 		return result, fmt.Errorf("source path must be a directory")
 	}
 	dst := inventory.New()
+	nextProject := isNextProject(root)
 	err = filepath.WalkDir(root, func(file string, entry fs.DirEntry, walkErr error) error {
 		if walkErr != nil {
 			return walkErr
 		}
 		if entry.IsDir() {
 			if file != root {
+				if nextProject && entry.Name() == ".next" {
+					return filepath.SkipDir
+				}
 				switch entry.Name() {
 				case ".git", "vendor", "node_modules":
 					return filepath.SkipDir
@@ -117,11 +121,15 @@ func AnalyzeWithCompiler(root, compiler string) (Result, error) {
 				result.Truncated = true
 				return nil
 			}
-			scripts = append(scripts, scriptInput{File: rel, Source: string(data)})
+			_, appRoute, route := nextRoute(rel)
+			scripts = append(scripts, scriptInput{File: rel, Source: string(data), RouteExports: nextProject && route && appRoute})
 			scriptBytes += len(data)
 			return nil
 		} else {
 			entries = scriptReferences(data, rel)
+			if nextProject {
+				addNextRoute(dst, rel, nil)
+			}
 		}
 		result.Files++
 		for _, e := range entries {
@@ -146,6 +154,9 @@ func AnalyzeWithCompiler(root, compiler string) (Result, error) {
 				continue
 			}
 			result.Files++
+			if nextProject {
+				addNextRoute(dst, scripts[i].File, file.RouteMethods)
+			}
 			result.Truncated = result.Truncated || file.Truncated
 			for _, endpoint := range file.Endpoints {
 				dst.Add(endpoint)

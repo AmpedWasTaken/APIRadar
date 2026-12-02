@@ -18,6 +18,16 @@ AST mode supports JS/JSX/TS/TSX syntax, direct fetch and axios calls, default ax
 
 Analyze supplied Go source offline with the standard Go AST parser. The initial analyzer recognizes literal net/http package-level Handle and HandleFunc declarations, including explicit Go 1.22 method patterns and path variables. It records file and line evidence, skips test files and dependency directories, and does not execute application code. Receiver-based routers, dynamic expressions, host-qualified patterns and framework-specific routing are not yet supported; results are static declarations, not runtime verification.
 
+## Next.js route inventory
+
+When the supplied project root has a package.json declaring Next.js, local analysis includes conventional App Router route files and Pages Router API files, including src/ layouts, route groups and dynamic path parameters. Without AST mode these are inferred route-file references with UNKNOWN methods. With AST mode, directly exported named HTTP handler functions and arrow functions are reported as source declarations. Pages Router methods and indirect/re-exported handlers remain unknown. Custom extensions, base paths, rewrites, interception, and runtime deployment behavior are not inferred. Generated .next directories are excluded.
+
+```sh
+apiradar analyze --dir ./my-next-app --out source.json
+```
+
+This does not make server-only files visible to a URL crawl.
+
 ## Configure once
 
 Set `APIRADAR_TS_COMPILER` to the absolute path of a trusted TypeScript compiler outside the project being analyzed. `apiradar doctor` checks the configuration; `--ts-compiler` overrides the environment setting. APIRadar never auto-loads a project's dependencies or installs software.
