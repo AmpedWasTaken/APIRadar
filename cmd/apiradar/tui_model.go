@@ -219,3 +219,71 @@ func (m *workspace) detailLines() []string {
 	}
 	return lines
 }
+
+func (m *workspace) handleMouse(event workspaceMouse, width, height int) string {
+	left, middle, right, body, ok := workspaceLayout(width, height)
+	if !ok || event.y < 3 || event.y >= body+3 || event.x > left+middle+right+2 {
+		return ""
+	}
+	row := event.y - 3
+	if event.x <= left {
+		if event.button != 0 {
+			return ""
+		}
+		switch row {
+		case 2, 3:
+			m.focus = 0
+		case 5, 6, 7:
+			m.focus = row - 4
+		case 9:
+			m.focus = 4
+			return m.handle(' ')
+		case 10:
+			m.focus = 9
+			return m.handle(18)
+		case 12, 13:
+			m.focus = 8
+		case 14:
+			return m.handle(15)
+		case 15:
+			return m.handle(19)
+		}
+		return ""
+	}
+	if event.x > left+1 && event.x <= left+middle+1 {
+		if event.button == 64 || event.button == 65 {
+			m.focus = 5
+			if event.button == 64 {
+				return m.handle(keyUp)
+			}
+			return m.handle(keyDown)
+		}
+		if row == 1 {
+			m.focus = 6
+		} else if row >= 3 {
+			entries := m.filtered()
+			first := max(0, m.selected-(body-3)+1)
+			index := first + row - 3
+			if index < len(entries) {
+				m.focus, m.selected, m.detailOffset = 5, index, 0
+			}
+		}
+		return ""
+	}
+	if event.x > left+middle+2 {
+		m.focus = 7
+		if event.button == 64 {
+			return m.handle(keyUp)
+		}
+		if event.button == 65 {
+			return m.handle(keyDown)
+		}
+		if row == 1 {
+			if event.x-left-middle-2 <= 3 {
+				return m.handle(keyLeft)
+			}
+			return m.handle(keyRight)
+		}
+	}
+	return ""
+}

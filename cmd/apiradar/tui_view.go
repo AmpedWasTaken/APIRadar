@@ -38,19 +38,28 @@ func tuiCell(text string, width int, color string) string {
 	return color + tuiFit(text, width) + tuiReset
 }
 
-func (m *workspace) render(width, height int) string {
+func workspaceLayout(width, height int) (left, middle, right, body int, ok bool) {
 	width, height = min(width, 240), min(height, 100)
 	if width < 70 || height < 22 {
-		return "APIRADAR | Resize terminal to at least 70 x 22. Ctrl+Q quits."
+		return 0, 0, 0, 0, false
 	}
 	width--
-	left := 28
+	left = 28
 	if width < 100 {
 		left = 22
 	}
-	middle := (width - left - 2) * 44 / 100
-	right := width - left - middle - 2
-	body := height - 5
+	middle = (width - left - 2) * 44 / 100
+	right = width - left - middle - 2
+	body = height - 5
+	return left, middle, right, body, true
+}
+
+func (m *workspace) render(width, height int) string {
+	left, middle, right, body, ok := workspaceLayout(width, height)
+	if !ok {
+		return "APIRADAR | Resize terminal to at least 70 x 22. Ctrl+Q quits."
+	}
+	width = left + middle + right + 2
 	var output []string
 	output = append(output, tuiCell("  APIRADAR  /  API workspace", width, tuiAccent), tuiCell("  Scan   /   Inventory   /   Inspector", width, tuiMuted))
 	form := []string{"SCAN CONFIGURATION", "", "Target URL", m.target, "", "Workers: " + m.workers, "Max requests: " + m.pages, "Depth: " + m.depth, ""}
@@ -141,6 +150,6 @@ func (m *workspace) render(width, height int) string {
 		status = fmt.Sprintf("Scanning | %d requests | %d resources | %d entries | %d queued | %d errors", p.Requests, p.Resources, p.Entries, p.Queued, p.Errors)
 	}
 	output = append(output, tuiCell(" "+status, width, tuiAccent),
-		tuiCell(" Tab / Shift+Tab  focus   Arrows  navigate   Ctrl+C  cancel   Ctrl+Q  quit", width, tuiMuted))
+		tuiCell(" Mouse / Tab  focus   Arrows  navigate   Ctrl+C  cancel   Ctrl+Q  quit", width, tuiMuted))
 	return strings.Join(output, "\r\n")
 }

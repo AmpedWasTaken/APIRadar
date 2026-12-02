@@ -6,6 +6,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"strconv"
 	"io"
 	"os"
 	"os/signal"
@@ -61,12 +62,12 @@ func tuiCommand(args []string, out, stderr io.Writer) error {
 		return err
 	}
 	defer restore()
-	fmt.Fprint(out, "\x1b[?1049h\x1b[?25l")
-	defer fmt.Fprint(out, "\x1b[0m\x1b[?25h\x1b[?1049l")
+	fmt.Fprint(out, "\x1b[?1049h\x1b[?25l\x1b[?1000h\x1b[?1006h")
+	defer fmt.Fprint(out, "\x1b[?1006l\x1b[?1000l\x1b[0m\x1b[?25h\x1b[?1049l")
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
-	keys := make(chan rune)
+	keys := make(chan workspaceInput)
 	go readWorkspaceKeys(ctx, os.Stdin, keys)
 	tick := time.NewTicker(150 * time.Millisecond)
 	defer tick.Stop()
@@ -121,7 +122,13 @@ func tuiCommand(args []string, out, stderr io.Writer) error {
 			if !ok {
 				return nil
 			}
-			switch model.handle(key) {
+			var action string
+			if key.mouse != nil {
+				action = model.handleMouse(*key.mouse, width, height)
+			} else {
+				action = model.handle(key.key)
+			}
+			switch action {
 			case "quit":
 				return nil
 			case "cancel":
@@ -201,7 +208,37 @@ const (
 	keyBackTab
 )
 
-func readWorkspaceKeys(ctx context.Context, in io.Reader, keys chan<- rune) {
+type workspaceInput struct {
+	key   rune
+	mouse *workspaceMouse
+}
+
+type workspaceMouse struct {
+	button int
+	x, y   int
+}
+
+func parseWorkspaceMouse(sequence string) *workspaceMouse {
+	if !strings.HasPrefix(sequence, "<") {
+		return nil
+	}
+	parts := strings.Split(sequence[1:], ";")
+	if len(parts) != 3 {
+		return nil
+	}
+	button, e1 := strconv.Atoi(parts[0])
+	x, e2 := strconv.Atoi(parts[1])
+	y, e3 := strconv.Atoi(parts[2])
+	if e1 != nil || e2 != nil || e3 != nil || x < 1 || y < 1 {
+		return nil
+	}
+	if button != 0 && button != 64 && button != 65 {
+		return nil
+	}
+	return &workspaceMouse{button: button, x: x, y: y}
+}
+
+func readWorkspaceKeys(ctx context.Context, in io.Reader, keys chan<- workspaceInput) {
 	defer close(keys)
 	reader := bufio.NewReader(in)
 	for {
@@ -209,6 +246,7 @@ func readWorkspaceKeys(ctx context.Context, in io.Reader, keys chan<- rune) {
 		if err != nil {
 			return
 		}
+		event := workspaceInput{key: key}
 		if key == 27 {
 			next, err := reader.ReadByte()
 			if err != nil {
@@ -217,23 +255,30 @@ func readWorkspaceKeys(ctx context.Context, in io.Reader, keys chan<- rune) {
 			if next != '[' && next != 'O' {
 				continue
 			}
+			var seq strings.Builder
 			for {
 				end, err := reader.ReadByte()
 				if err != nil {
 					return
 				}
 				if end < 0x40 || end > 0x7e {
+					if seq.Len() < 64 {
+						seq.WriteByte(end)
+					}
 					continue
 				}
-				key = map[byte]rune{'A': keyUp, 'B': keyDown, 'C': keyRight, 'D': keyLeft, 'Z': keyBackTab}[end]
+				event.key = map[byte]rune{'A': keyUp, 'B': keyDown, 'C': keyRight, 'D': keyLeft, 'Z': keyBackTab}[end]
+				if end == 'M' && seq.Len() < 64 {
+					event.mouse = parseWorkspaceMouse(seq.String())
+				}
 				break
 			}
-			if key == 0 {
+			if event.key == 0 && event.mouse == nil {
 				continue
 			}
 		}
 		select {
-		case keys <- key:
+		case keys <- event:
 		case <-ctx.Done():
 			return
 		}
