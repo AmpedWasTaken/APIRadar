@@ -105,6 +105,10 @@ func scanCommand(args []string, out, stderr io.Writer) error {
 	if len(result.Endpoints) == 0 {
 		fmt.Fprintln(out, "  No API entries collected. This does not mean the application has no API.")
 	}
+	fmt.Fprintf(out, "  Scripts: %d resources | %d lightweight analyses\n", result.Coverage.ScriptResources, result.Coverage.LexicalScripts)
+	if !result.AST.Enabled {
+		fmt.Fprintln(out, "  AST: disabled (run apiradar doctor to configure)")
+	}
 	if result.AST.Enabled {
 		fmt.Fprintf(out, "  AST: %d scripts analyzed | %d skipped | %d parse diagnostics\n", result.AST.Analyzed, result.AST.Skipped, result.AST.Diagnostics)
 		if *details {

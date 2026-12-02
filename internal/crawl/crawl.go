@@ -52,6 +52,8 @@ type page struct {
 	status     int
 	oversized  bool
 	script     *source.ScriptInput
+	isScript   bool
+	lexical    bool
 }
 
 const maxBody = 2 << 20
@@ -107,10 +109,17 @@ func Scan(ctx context.Context, c Config) (Result, error) {
 		wg.Wait()
 		out.Requests += n
 		for i, p := range pages {
+			if p.isScript {
+				out.Coverage.ScriptResources++
+			}
+			if p.lexical {
+				out.Coverage.LexicalScripts++
+			}
 			if p.script != nil {
 				if len(scripts) >= maxASTFiles || scriptBytes+len(p.script.Source) > maxASTBytes {
 					out.AST.Skipped++
 					out.Truncated = true
+					out.runLexical(*p.script, dst)
 				} else {
 					scripts = append(scripts, *p.script)
 					scriptBytes += len(p.script.Source)
@@ -247,6 +256,9 @@ func fetch(ctx context.Context, client *http.Client, root, u *url.URL, collectSc
 	}
 	kind, _, _ := mime.ParseMediaType(resp.Header.Get("Content-Type"))
 	kind = strings.ToLower(kind)
+	if scriptResourceMediaType(kind, u.Path) {
+		kind = "application/javascript"
+	}
 	if kind == "application/json" || strings.HasSuffix(kind, "+json") {
 		e := inventory.Endpoint{Origin: origin(u), Method: "GET", Path: u.EscapedPath(), Evidence: []string{"http"}, StatusCodes: []int{resp.StatusCode}, MediaTypes: []string{kind}, ResponseFields: importer.JSONFields(data)}
 		p.endpoints = append(p.endpoints, e)
@@ -264,8 +276,14 @@ func fetch(ctx context.Context, client *http.Client, root, u *url.URL, collectSc
 		return p
 	}
 	p.analyzed = true
-	if collectScript && scriptMediaType(kind) {
-		p.script = &source.ScriptInput{File: u.EscapedPath(), Source: string(data)}
+	if scriptMediaType(kind) {
+		p.isScript = true
+		if collectScript {
+			p.script = &source.ScriptInput{File: u.EscapedPath(), Source: string(data)}
+		} else {
+			p.lexical = true
+			p.endpoints = append(p.endpoints, source.ScriptReferences(data, u.EscapedPath())...)
+		}
 	}
 	found, links, limited := analyzeResource(root, u, kind, data)
 	p.endpoints = append(p.endpoints, found...)

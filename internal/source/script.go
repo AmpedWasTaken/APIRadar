@@ -17,6 +17,12 @@ type scriptLexeme struct {
 	line int
 }
 
+// ScriptReferences returns conservative request references from supplied source text.
+// It does not execute the script or establish the runtime origin.
+func ScriptReferences(data []byte, file string) []inventory.Endpoint {
+	return scriptReferences(data, file)
+}
+
 func scriptReferences(data []byte, file string) []inventory.Endpoint {
 	tokens := tokenizeScript(string(data))
 	var result []inventory.Endpoint
