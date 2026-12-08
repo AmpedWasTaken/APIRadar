@@ -41,3 +41,12 @@ The crawler processes new resource links until the queue is empty or a configure
 ## Automatic AST analysis
 
 Official bundled release binaries enable AST analysis automatically. For a lightweight source build, optionally configure `APIRADAR_TS_COMPILER` (see [source analysis](source-analysis.md)) or pass `--ts-compiler` to scan. The same parser processes already downloaded JavaScript resources, up to 128 files and 16 MiB, without executing code or scheduling extra requests. Source-derived routes have no assumed runtime origin. AST failures retain existing inventory records, fall back to lightweight analysis when possible, and mark coverage limited. Scan summaries report downloaded script resources, lightweight analysis counts and whether AST analysis was enabled.
+
+## Offline wordlist comparison
+
+```sh
+apiradar wordlists api.json
+apiradar wordlists api.json --kind parameter --list params.txt --json
+```
+
+Compare saved inventory metadata against the bundled SecLists API endpoint dataset or a custom local dictionary. Reports include unique term counts, exact case-sensitive overlap, matching inventory entries and a SHA-256 dictionary fingerprint. Endpoint paths normalize one leading slash; parameter names remain exact. The bundled snapshot is attributed under MIT in `internal/wordlist/data/`. This command performs no HTTP requests and does not create candidate endpoints. Vocabulary overlap is not a measure of total API coverage.

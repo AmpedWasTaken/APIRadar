@@ -39,6 +39,8 @@ func run(args []string, out, stderr io.Writer) error {
 		return exploreCommand(args[1:], out, stderr)
 	case "doctor":
 		return doctorCommand(args[1:], out, stderr)
+	case "wordlists":
+		return wordlistsCommand(args[1:], out, stderr)
 	case "diff":
 		return diffCommand(args[1:], out, stderr)
 	case "inspect", "stats", "families", "schemas":
@@ -78,6 +80,7 @@ func printHelp(out io.Writer) {
     stats      See inventory totals
     families   Group endpoints by resource
     schemas    Group matching field structures
+    wordlists  Compare inventory with local vocabulary
 
   Manage
     diff       Compare two inventories
