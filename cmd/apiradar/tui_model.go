@@ -30,12 +30,15 @@ type workspace struct {
 	store        *workspaceStore
 	history      []string
 	historyIndex int
+	editFocus    int
+	editCursor   int
+	editAll      bool
 }
 
 func newWorkspace(target string) *workspace {
 	return &workspace{
 		target: target, workers: "4", pages: "100", depth: "3",
-		status: "Enter a URL or open an inventory.",
+		status: "Enter a URL or open an inventory.", editFocus: -1,
 	}
 }
 
@@ -79,6 +82,15 @@ func (m *workspace) filtered() []inventory.Endpoint {
 }
 
 func (m *workspace) handle(key rune) string {
+	beforeFocus := m.focus
+	defer func() {
+		if m.focus != beforeFocus {
+			m.editFocus, m.editAll = -1, false
+		}
+	}()
+	if m.editInput(key) {
+		return ""
+	}
 	switch key {
 	case 3:
 		if m.running {
@@ -162,41 +174,6 @@ func (m *workspace) handle(key rune) string {
 			m.authorized = !m.authorized
 			break
 		}
-		var field *string
-		switch m.focus {
-		case 0:
-			field = &m.target
-		case 1:
-			field = &m.workers
-		case 2:
-			field = &m.pages
-		case 3:
-			field = &m.depth
-		case 6:
-			field = &m.search
-		case 8:
-			field = &m.file
-		}
-		if field == nil || (m.running && (m.focus < 5 || m.focus == 8)) {
-			break
-		}
-		before := *field
-		if key == 127 || key == 8 {
-			runes := []rune(*field)
-			if len(runes) > 0 {
-				*field = string(runes[:len(runes)-1])
-			}
-		} else if key >= 32 && key <= 126 && len(*field) < 2048 {
-			*field += string(key)
-		}
-		if *field != before {
-			if m.focus == 0 {
-				m.authorized = false
-			}
-			if m.focus == 6 {
-				m.selected, m.detailOffset = 0, 0
-			}
-		}
 	}
 	return ""
 }
@@ -271,9 +248,9 @@ func (m *workspace) handleMouse(event workspaceMouse, width, height int) string 
 		}
 		switch row {
 		case 3:
-			m.focus = 0
+			m.clickInput(0, left, event.x)
 		case 5, 6, 7:
-			m.focus = row - 4
+			m.clickInput(row-4, left, event.x)
 		case 9:
 			m.focus = 4
 			return m.handle(' ')
@@ -281,7 +258,7 @@ func (m *workspace) handleMouse(event workspaceMouse, width, height int) string 
 			m.focus = 9
 			return m.handle(13)
 		case 13:
-			m.focus = 8
+			m.clickInput(8, left, event.x)
 		case 14:
 			m.focus = 12
 			return m.handle(15)
@@ -305,7 +282,7 @@ func (m *workspace) handleMouse(event workspaceMouse, width, height int) string 
 			return ""
 		}
 		if row == 1 && event.x > left+2 && event.x < left+middle+1 {
-			m.focus = 6
+			m.clickInput(6, middle, event.x-left-1)
 		} else if row >= 3 {
 			entries := m.filtered()
 			first := max(0, m.selected-(body-3)+1)

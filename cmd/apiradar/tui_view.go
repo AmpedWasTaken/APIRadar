@@ -177,16 +177,16 @@ func (m *workspace) render(width, height int) string {
 	}
 	output := []string{
 		tuiCell(heading, width-len(state), tuiAccent+"\x1b[1m") + tuiCell(state, len(state), tuiSurface),
-		tuiCell("  [ ] Buttons    > Focus / selection    Mouse or Tab to navigate", width, tuiMuted),
+		tuiCell("  [ ] Buttons    | | Inputs    > Selection    Mouse / Tab to focus", width, tuiMuted),
 	}
 
 	form := make([]string, body)
 	form[0] = tuiSection("SCAN CONFIGURATION", left, m.focus < 5 || m.focus == 9)
 	form[2] = tuiCell("  Target URL", left, tuiMuted)
-	form[3] = tuiControl(m.target, left, m.focus == 0, !m.running, tuiSurface)
-	form[5] = tuiControl("Workers: "+m.workers, left, m.focus == 1, !m.running, tuiSurface)
-	form[6] = tuiControl("Max requests: "+m.pages, left, m.focus == 2, !m.running, tuiSurface)
-	form[7] = tuiControl("Depth: "+m.depth, left, m.focus == 3, !m.running, tuiSurface)
+	form[3] = m.renderInput(0, left)
+	form[5] = m.renderInput(1, left)
+	form[6] = m.renderInput(2, left)
+	form[7] = m.renderInput(3, left)
 	check := "[ ] Authorized"
 	if m.authorized {
 		check = "[x] Authorized"
@@ -201,11 +201,7 @@ func (m *workspace) render(width, height int) string {
 		form[10] = tuiControl("[ Start scan ] ^R", left, m.focus == 9, true, tuiPrimary)
 	}
 	form[12] = tuiSection("INVENTORY FILE", left, m.focus == 8 || m.focus == 10 || m.focus == 11 || m.focus == 12)
-	file := m.file
-	if file == "" {
-		file = "Path to JSON..."
-	}
-	form[13] = tuiControl(file, left, m.focus == 8, !m.running, tuiSurface)
+	form[13] = m.renderInput(8, left)
 	form[14] = tuiControl("[ Open ] ^O", left, m.focus == 12, !m.running, tuiSurface)
 	form[15] = tuiControl("[ Save ] ^S", left, m.focus == 10, !m.running, tuiSurface)
 	form[16] = tuiControl("[ History ] ^L", left, m.focus == 11, true, tuiSurface)
@@ -230,11 +226,7 @@ func (m *workspace) render(width, height int) string {
 		case 0:
 			b = tuiSection(fmt.Sprintf("ENDPOINTS %d/%d", len(entries), len(m.entries)), middle, m.focus == 5 || m.focus == 6)
 		case 1:
-			search := m.search
-			if search == "" {
-				search = "Filter endpoints..."
-			}
-			b = tuiControl(search, middle, m.focus == 6, true, tuiSurface)
+			b = m.renderInput(6, middle)
 		case 2:
 			b = tuiEndpointHeader(middle)
 		default:
@@ -300,7 +292,11 @@ func (m *workspace) render(width, height int) string {
 	} else if len(entries) > 0 {
 		status = fmt.Sprintf("%d-%d/%d | %s", first+1, min(first+listRows, len(entries)), len(entries), status)
 	}
+	help := " Tab focus   Enter activate   Arrows navigate   ^C cancel   ^Q quit"
+	if _, _, _, enabled := m.inputField(m.focus); enabled {
+		help = " Arrows edit   Home/End   ^A select all   ^U clear   Tab next"
+	}
 	output = append(output, tuiCell(" "+status, width, tuiAccent),
-		tuiCell(" Tab focus   Enter activate   Arrows navigate   ^C cancel   ^Q quit", width, tuiMuted))
+		tuiCell(help, width, tuiMuted))
 	return strings.Join(output, "\r\n")
 }
