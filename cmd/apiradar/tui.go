@@ -236,6 +236,9 @@ const (
 	keyLeft
 	keyRight
 	keyBackTab
+	keyHome
+	keyEnd
+	keyDelete
 )
 
 type workspaceInput struct {
@@ -297,7 +300,10 @@ func readWorkspaceKeys(ctx context.Context, in io.Reader, keys chan<- workspaceI
 					}
 					continue
 				}
-				event.key = map[byte]rune{'A': keyUp, 'B': keyDown, 'C': keyRight, 'D': keyLeft, 'Z': keyBackTab}[end]
+				event.key = map[byte]rune{'A': keyUp, 'B': keyDown, 'C': keyRight, 'D': keyLeft, 'Z': keyBackTab, 'H': keyHome, 'F': keyEnd}[end]
+				if end == '~' {
+					event.key = map[string]rune{"1": keyHome, "7": keyHome, "4": keyEnd, "8": keyEnd, "3": keyDelete}[seq.String()]
+				}
 				if end == 'M' && seq.Len() < 64 {
 					event.mouse = parseWorkspaceMouse(seq.String())
 				}
