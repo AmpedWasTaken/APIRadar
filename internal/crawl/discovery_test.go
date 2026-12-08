@@ -46,7 +46,7 @@ func TestDiscoverUnlinkedAPIRoot(t *testing.T) {
 func TestBaseDiscoveryRejectsNonAPIResponses(t *testing.T) {
 	for _, tc := range []struct {
 		name, media, body string
-		status int
+		status            int
 	}{
 		{"json404", "application/json", `{"error":"missing"}`, 404},
 		{"htmlFallback", "text/html", "<h1>Home</h1>", 200},
@@ -97,7 +97,7 @@ func TestRedirectScopeAndBudget(t *testing.T) {
 	}))
 	defer server.Close()
 	for _, tc := range []struct {
-		path string
+		path                             string
 		budget, depth, requests, entries int
 	}{
 		{"/", 2, 1, 2, 1},
