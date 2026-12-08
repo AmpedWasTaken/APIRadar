@@ -7,6 +7,8 @@ import (
 	_ "embed"
 	"fmt"
 	"io"
+	"net/url"
+	"sort"
 	"strings"
 
 	"github.com/AmpedWasTaken/APIRadar/internal/inventory"
@@ -120,4 +122,32 @@ func Compare(entries []inventory.Endpoint, d Dictionary, kind string) Summary {
 	}
 	s.InventoryTerms = len(seen)
 	return s
+}
+
+// LabPaths returns normalized literal paths from the pinned bundled dataset.
+// The caller must enforce the direct loopback lab restriction.
+func LabPaths() ([]string, error) {
+	d, err := Bundled()
+	if err != nil {
+		return nil, err
+	}
+	paths := make([]string, 0, len(d.words))
+	for term := range d.words {
+		u, err := url.Parse("/" + term)
+		if err != nil || u.Host != "" || u.Scheme != "" || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" || u.RawPath != "" || strings.ContainsAny(term, "\\%?#") || strings.HasPrefix(term, "/") {
+			continue
+		}
+		valid := true
+		for _, part := range strings.Split(term, "/") {
+			if part == "." || part == ".." {
+				valid = false
+				break
+			}
+		}
+		if valid {
+			paths = append(paths, u.Path)
+		}
+	}
+	sort.Strings(paths)
+	return paths, nil
 }

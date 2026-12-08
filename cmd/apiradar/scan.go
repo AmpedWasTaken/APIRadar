@@ -25,6 +25,7 @@ func scanCommand(args []string, out, stderr io.Writer) error {
 	target := flags.String("url", "", "Authorized HTTP(S) starting URL")
 	authorized := flags.Bool("authorized", false, "Confirm permission to crawl")
 	discoverBase := flags.Bool("discover-base", true, "Check the conventional /api root on authorized origin-root scans")
+	labFallback := flags.Bool("lab-fallback", true, "Try bundled vocabulary after empty discovery in direct loopback labs")
 	workers := flags.Int("workers", 4, "Concurrent requests (1-8)")
 	pages := flags.Int("max-pages", 100, "Maximum requests (1-500)")
 	depth := flags.Int("depth", 3, "Link depth (0-5)")
@@ -80,6 +81,7 @@ func scanCommand(args []string, out, stderr io.Writer) error {
 		URL:          *target,
 		Authorized:   *authorized,
 		DiscoverBase: *discoverBase,
+		LabFallback:  *labFallback,
 		Workers:      *workers,
 		MaxPages:     *pages,
 		MaxDepth:     *depth,
@@ -126,6 +128,9 @@ func scanCommand(args []string, out, stderr io.Writer) error {
 		fmt.Fprintln(out, "  Coverage limited")
 		fmt.Fprintf(out, "  Limits: %d depth | %d budget | %d oversized | %d unvisited\n",
 			result.Coverage.DepthLimited, result.Coverage.BudgetLimited, result.Coverage.Oversized, result.Coverage.Unvisited)
+	}
+	if result.Coverage.FallbackReason != "" {
+		fmt.Fprintf(out, "  Local lab fallback: %s (%d requests)\n", result.Coverage.FallbackReason, result.Coverage.FallbackRequests)
 	}
 	if result.StopReason != "" {
 		fmt.Fprintf(out, "  Stopped: %s\n", result.StopReason)

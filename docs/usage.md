@@ -42,11 +42,12 @@ The crawler processes new resource links until the queue is empty or a configure
 
 Official bundled release binaries enable AST analysis automatically. For a lightweight source build, optionally configure `APIRADAR_TS_COMPILER` (see [source analysis](source-analysis.md)) or pass `--ts-compiler` to scan. The same parser processes already downloaded JavaScript resources, up to 128 files and 16 MiB, without executing code or scheduling extra requests. Source-derived routes have no assumed runtime origin. AST failures retain existing inventory records, fall back to lightweight analysis when possible, and mark coverage limited. Scan summaries report downloaded script resources, lightweight analysis counts and whether AST analysis was enabled.
 
-## Offline wordlist comparison
+## Parameter evidence
 
-```sh
-apiradar wordlists api.json
-apiradar wordlists api.json --kind parameter --list params.txt --json
-```
+HAR imports retain parameter names from URL query strings, structured form fields, bounded URL-encoded form bodies and JSON bodies. Raw values are not exported. The TypeScript AST parser recognizes explicit object keys and shorthand property names in request body, query and header objects; unresolved spreads and computed keys are not guessed. Source-derived fields remain references, not proof that the server accepts them.
 
-Compare saved inventory metadata against the bundled SecLists API endpoint dataset or a custom local dictionary. Reports include unique term counts, exact case-sensitive overlap, matching inventory entries and a SHA-256 dictionary fingerprint. Endpoint paths normalize one leading slash; parameter names remain exact. The bundled snapshot is attributed under MIT in `internal/wordlist/data/`. This command performs no HTTP requests and does not create candidate endpoints. Vocabulary overlap is not a measure of total API coverage.
+## Local lab fallback and offline wordlist comparison
+
+For an authorized scan starting at a direct literal loopback origin (for example `http://127.0.0.1:3000/`), the bundled SecLists vocabulary is automatically checked only after ordinary discovery and AST analysis finish cleanly with zero inventory entries. The fallback uses the same request and depth budgets, stops after the first observed valid JSON match, and follows newly collected resource links through the normal crawler. A negative control suppresses generic JSON catch-all responses. Disable this local-only fallback with `--lab-fallback=false`. It does not run for remote hosts, DNS names, proxies or non-root starting paths. All requests remain subject to normal cancellation and rate-limit/access-denial stops. This is not exhaustive discovery.
+
+`apiradar wordlists api.json` compares a saved inventory offline. Use `--kind parameter --list params.txt` for a custom parameter dictionary. Reports include exact case-sensitive overlap and a SHA-256 dictionary fingerprint. The bundled snapshot is attributed under MIT in `internal/wordlist/data/`.

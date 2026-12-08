@@ -15,12 +15,14 @@ import (
 	"github.com/AmpedWasTaken/APIRadar/internal/importer"
 	"github.com/AmpedWasTaken/APIRadar/internal/inventory"
 	"github.com/AmpedWasTaken/APIRadar/internal/source"
+	"github.com/AmpedWasTaken/APIRadar/internal/wordlist"
 )
 
 type Config struct {
 	URL          string
 	Authorized   bool
 	DiscoverBase bool
+	LabFallback  bool
 	Workers      int
 	MaxPages     int
 	MaxDepth     int
@@ -41,8 +43,10 @@ type Result struct {
 }
 
 type task struct {
-	u     *url.URL
-	depth int
+	u        *url.URL
+	depth    int
+	fallback bool
+	control  bool
 }
 type page struct {
 	endpoints  []inventory.Endpoint
@@ -51,6 +55,7 @@ type page struct {
 	truncated  bool
 	stopReason string
 	analyzed   bool
+	apiJSON    bool
 	status     int
 	oversized  bool
 	script     *source.ScriptInput
@@ -89,105 +94,172 @@ func Scan(ctx context.Context, c Config) (Result, error) {
 	var scriptBytes int
 	out.AST.Enabled = c.Compiler != ""
 	seen := map[string]bool{root.String(): true}
-	queue := []task{{root, 0}}
-	for len(queue) > 0 {
-		if ctx.Err() != nil {
-			out.Truncated = true
-			out.StopReason = contextReason(ctx)
-			break
-		}
-		n := c.Workers
-		if n > len(queue) {
-			n = len(queue)
-		}
-		batch := queue[:n]
-		queue = queue[n:]
-		pages := make([]page, n)
-		var wg sync.WaitGroup
-		for i, t := range batch {
-			wg.Add(1)
-			go func(i int, t task) { defer wg.Done(); pages[i] = fetch(ctx, client, root, t.u, c.Compiler != "") }(i, t)
-		}
-		wg.Wait()
-		out.Requests += n
-		for i, p := range pages {
-			if p.isScript {
-				out.Coverage.ScriptResources++
-			}
-			if p.lexical {
-				out.Coverage.LexicalScripts++
-			}
-			if p.script != nil {
-				if len(scripts) >= maxASTFiles || scriptBytes+len(p.script.Source) > maxASTBytes {
-					out.AST.Skipped++
-					out.Truncated = true
-					out.runLexical(*p.script, dst)
-				} else {
-					scripts = append(scripts, *p.script)
-					scriptBytes += len(p.script.Source)
-				}
-			}
-			if p.status != 0 {
-				out.Coverage.StatusCodes[p.status]++
-			}
-			if p.oversized {
-				out.Coverage.Oversized++
-			}
-			if p.failed {
-				out.Errors++
-			}
-			if p.analyzed {
-				out.Resources++
-			}
-			if p.stopReason != "" && out.StopReason == "" {
-				out.StopReason = p.stopReason
+	queue := []task{{u: root, depth: 0}}
+	var control page
+	crawlQueue := func() {
+		for len(queue) > 0 {
+			if ctx.Err() != nil {
 				out.Truncated = true
+				out.StopReason = contextReason(ctx)
+				break
 			}
-			if p.truncated {
-				out.Truncated = true
+			n := c.Workers
+			if n > len(queue) {
+				n = len(queue)
 			}
-			for _, e := range p.endpoints {
-				dst.Add(e)
+			batch := queue[:n]
+			queue = queue[n:]
+			pages := make([]page, n)
+			var wg sync.WaitGroup
+			for i, t := range batch {
+				wg.Add(1)
+				go func(i int, t task) { defer wg.Done(); pages[i] = fetch(ctx, client, root, t.u, c.Compiler != "") }(i, t)
 			}
-			// Check the conventional API root only for an explicitly authorized origin-root scan.
-			// This shares the normal queue, request budget, depth and stop conditions.
-			if c.DiscoverBase && root.Path == "/" && batch[i].depth == 0 && p.analyzed {
-				base := root.ResolveReference(&url.URL{Path: "/api"})
-				p.links = append([]*url.URL{base}, p.links...)
-			}
-			for _, u := range p.links {
-				if seen[u.String()] {
-					out.Coverage.Duplicates++
-					continue
+			wg.Wait()
+			out.Requests += n
+			for i, p := range pages {
+				if batch[i].fallback {
+					out.Coverage.FallbackRequests++
+					if batch[i].control {
+						control = p
+					}
+					if batch[i].control || !p.apiJSON {
+						p.endpoints, p.links, p.script = nil, nil, nil
+						p.isScript, p.lexical = false, false
+					}
 				}
-				if batch[i].depth >= c.MaxDepth {
-					out.Coverage.DepthLimited++
-					out.Truncated = true
-					continue
+				if p.isScript {
+					out.Coverage.ScriptResources++
 				}
-				if len(seen) >= c.MaxPages {
-					out.Coverage.BudgetLimited++
+				if p.lexical {
+					out.Coverage.LexicalScripts++
+				}
+				if p.script != nil {
+					if len(scripts) >= maxASTFiles || scriptBytes+len(p.script.Source) > maxASTBytes {
+						out.AST.Skipped++
+						out.Truncated = true
+						out.runLexical(*p.script, dst)
+					} else {
+						scripts = append(scripts, *p.script)
+						scriptBytes += len(p.script.Source)
+					}
+				}
+				if p.status != 0 {
+					out.Coverage.StatusCodes[p.status]++
+				}
+				if p.oversized {
+					out.Coverage.Oversized++
+				}
+				if p.failed {
+					out.Errors++
+				}
+				if p.analyzed {
+					out.Resources++
+				}
+				if p.stopReason != "" && out.StopReason == "" {
+					out.StopReason = p.stopReason
 					out.Truncated = true
-					continue
+				}
+				if p.truncated {
+					out.Truncated = true
+				}
+				for _, e := range p.endpoints {
+					dst.Add(e)
+				}
+				// Check the conventional API root only for an explicitly authorized origin-root scan.
+				// This shares the normal queue, request budget, depth and stop conditions.
+				if c.DiscoverBase && root.Path == "/" && batch[i].depth == 0 && p.analyzed {
+					base := root.ResolveReference(&url.URL{Path: "/api"})
+					p.links = append([]*url.URL{base}, p.links...)
+				}
+				for _, u := range p.links {
+					if seen[u.String()] {
+						out.Coverage.Duplicates++
+						continue
+					}
+					if batch[i].depth >= c.MaxDepth {
+						out.Coverage.DepthLimited++
+						out.Truncated = true
+						continue
+					}
+					if len(seen) >= c.MaxPages {
+						out.Coverage.BudgetLimited++
+						out.Truncated = true
+						continue
+					}
+					seen[u.String()] = true
+					queue = append(queue, task{u: u, depth: batch[i].depth + 1})
+				}
+			}
+			if c.Progress != nil {
+				c.Progress(Progress{Requests: out.Requests, Resources: out.Resources, Entries: dst.Len(), Queued: len(queue), Errors: out.Errors})
+			}
+			if out.StopReason != "" {
+				break
+			}
+			// Pace batches, including when a server responds immediately.
+			if len(queue) > 0 {
+				select {
+				case <-ctx.Done():
+					out.Truncated = true
+				case <-time.After(200 * time.Millisecond):
+				}
+			}
+		}
+	}
+	crawlQueue()
+	if len(scripts) > 0 {
+		out.runAST(ctx, c.Compiler, scripts, dst)
+	}
+	initialScripts := len(scripts)
+	if c.LabFallback && dst.Len() == 0 && !out.Truncated && out.Errors == 0 && out.StopReason == "" && ctx.Err() == nil && localLabFallback(root, c) && out.Resources > 0 && len(seen) < c.MaxPages {
+		paths, err := wordlist.LabPaths()
+		if err != nil {
+			out.Coverage.FallbackReason = "dictionary_error"
+		} else {
+			out.Coverage.FallbackReason = "no_match"
+			probe := func(path string, baseline bool) bool {
+				u := root.ResolveReference(&url.URL{Path: path})
+				if seen[u.String()] || len(seen) >= c.MaxPages || ctx.Err() != nil || out.StopReason != "" {
+					return false
+				}
+				select {
+				case <-ctx.Done():
+					return false
+				case <-time.After(200 * time.Millisecond):
 				}
 				seen[u.String()] = true
-				queue = append(queue, task{u, batch[i].depth + 1})
+				queue = append(queue, task{u: u, depth: 1, fallback: true, control: baseline})
+				crawlQueue()
+				return true
+			}
+			if !probe("/__apiradar_missing_route__", true) || control.apiJSON || control.failed || control.truncated || (control.status != 404 && control.status != 410 && !control.analyzed) {
+				out.Coverage.FallbackReason = "inconclusive_control"
+			} else {
+				for _, path := range paths {
+					if ctx.Err() != nil || out.StopReason != "" || out.Errors > 0 {
+						out.Coverage.FallbackReason = "stopped"
+						break
+					}
+					if len(seen) >= c.MaxPages {
+						out.Coverage.FallbackReason = "budget_limited"
+						out.Truncated = true
+						break
+					}
+					if probe(path, false) && dst.Len() > 0 {
+						out.Coverage.FallbackReason = "match"
+						break
+					}
+				}
 			}
 		}
-		if c.Progress != nil {
-			c.Progress(Progress{Requests: out.Requests, Resources: out.Resources, Entries: dst.Len(), Queued: len(queue), Errors: out.Errors})
-		}
-		if out.StopReason != "" {
-			break
-		}
-		// Pace batches, including when a server responds immediately.
-		if len(queue) > 0 {
-			select {
-			case <-ctx.Done():
-				out.Truncated = true
-			case <-time.After(200 * time.Millisecond):
-			}
-		}
+	}
+	if len(scripts) > initialScripts {
+		// Reanalyze the combined virtual project for cross-file references.
+		out.AST.Analyzed = 0
+		out.AST.Diagnostics = 0
+		out.AST.Issues = nil
+		out.runAST(ctx, c.Compiler, scripts, dst)
 	}
 	if ctx.Err() != nil && out.StopReason == "" {
 		out.StopReason = contextReason(ctx)
@@ -196,9 +268,6 @@ func Scan(ctx context.Context, c Config) (Result, error) {
 	out.Coverage.Unvisited = len(queue)
 	if out.Errors > 0 {
 		out.Truncated = true
-	}
-	if len(scripts) > 0 {
-		out.runAST(ctx, c.Compiler, scripts, dst)
 	}
 	out.Endpoints = inventory.LinkTemplates(dst.Endpoints())
 	return out, nil
@@ -274,6 +343,7 @@ func fetch(ctx context.Context, client *http.Client, root, u *url.URL, collectSc
 		kind = "application/javascript"
 	}
 	if (kind == "application/json" || strings.HasSuffix(kind, "+json")) && resp.StatusCode >= 200 && resp.StatusCode < 300 && json.Valid(data) {
+		p.apiJSON = true
 		e := inventory.Endpoint{Origin: origin(u), Method: "GET", Path: u.EscapedPath(), Evidence: []string{"http"}, StatusCodes: []int{resp.StatusCode}, MediaTypes: []string{kind}, ResponseFields: importer.JSONFields(data)}
 		p.endpoints = append(p.endpoints, e)
 		if resp.StatusCode >= 200 && resp.StatusCode < 300 {

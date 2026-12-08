@@ -56,7 +56,7 @@ func (m *workspace) config() (crawl.Config, error) {
 	if e1 != nil || e2 != nil || e3 != nil || workers < 1 || workers > 8 || pages < 1 || pages > 500 || depth < 0 || depth > 5 {
 		return crawl.Config{}, fmt.Errorf("limits: workers 1-8, pages 1-500, depth 0-5")
 	}
-	return crawl.Config{URL: u.String(), Authorized: true, DiscoverBase: true, Workers: workers, MaxPages: pages, MaxDepth: depth}, nil
+	return crawl.Config{URL: u.String(), Authorized: true, DiscoverBase: true, LabFallback: true, Workers: workers, MaxPages: pages, MaxDepth: depth}, nil
 }
 
 func (m *workspace) filtered() []inventory.Endpoint {
