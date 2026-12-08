@@ -89,6 +89,10 @@ func (m *workspace) handle(key rune) string {
 		return "quit"
 	case 18:
 		if !m.running {
+			if !m.authorized {
+				m.status = "Confirm authorization before starting a scan."
+				break
+			}
 			return "scan"
 		}
 	case 15:
@@ -102,9 +106,9 @@ func (m *workspace) handle(key rune) string {
 	case 12:
 		m.tab, m.focus, m.detailOffset = 4, 7, 0
 	case 9:
-		m.focus = (m.focus + 1) % 10
+		m.focus = (m.focus + 1) % 13
 	case keyBackTab:
-		m.focus = (m.focus + 9) % 10
+		m.focus = (m.focus + 12) % 13
 	case 13, 10:
 		if m.focus == 4 && !m.running {
 			m.authorized = !m.authorized
@@ -112,12 +116,19 @@ func (m *workspace) handle(key rune) string {
 			m.focus = 7
 		} else if m.focus == 7 && m.tab == 4 && !m.running {
 			return "history"
-		} else if m.focus == 9 && !m.running {
-			return "scan"
-		} else if m.focus == 8 && !m.running {
-			return "open"
+		} else if m.focus == 9 {
+			if m.running {
+				return "cancel"
+			}
+			return m.handle(18)
+		} else if m.focus == 12 {
+			return m.handle(15)
+		} else if m.focus == 10 {
+			return m.handle(19)
+		} else if m.focus == 11 {
+			return m.handle(12)
 		} else {
-			m.focus = (m.focus + 1) % 10
+			m.focus = (m.focus + 1) % 13
 		}
 	case keyUp, keyDown:
 		delta := 1
@@ -135,7 +146,7 @@ func (m *workspace) handle(key rune) string {
 				m.detailOffset = max(0, min(len(m.detailLines())-1, m.detailOffset+delta))
 			}
 		default:
-			m.focus = (m.focus + delta + 10) % 10
+			m.focus = (m.focus + delta + 13) % 13
 		}
 	case keyLeft, keyRight:
 		if m.focus == 7 {
@@ -166,7 +177,7 @@ func (m *workspace) handle(key rune) string {
 		case 8:
 			field = &m.file
 		}
-		if field == nil || (m.running && m.focus < 5) {
+		if field == nil || (m.running && (m.focus < 5 || m.focus == 8)) {
 			break
 		}
 		before := *field
@@ -250,16 +261,16 @@ func (m *workspace) detailLines() []string {
 
 func (m *workspace) handleMouse(event workspaceMouse, width, height int) string {
 	left, middle, right, body, ok := workspaceLayout(width, height)
-	if !ok || event.y < 3 || event.y >= body+3 || event.x > left+middle+right+2 {
+	if !ok || event.y < 3 || event.y >= body+3 || event.x < 1 || event.x > left+middle+right+2 {
 		return ""
 	}
 	row := event.y - 3
 	if event.x <= left {
-		if event.button != 0 {
+		if event.button != 0 || event.x < 2 || event.x >= left {
 			return ""
 		}
 		switch row {
-		case 2, 3:
+		case 3:
 			m.focus = 0
 		case 5, 6, 7:
 			m.focus = row - 4
@@ -268,13 +279,17 @@ func (m *workspace) handleMouse(event workspaceMouse, width, height int) string 
 			return m.handle(' ')
 		case 10:
 			m.focus = 9
-			return m.handle(18)
-		case 12, 13:
+			return m.handle(13)
+		case 13:
 			m.focus = 8
 		case 14:
+			m.focus = 12
 			return m.handle(15)
 		case 15:
+			m.focus = 10
 			return m.handle(19)
+		case 16:
+			return m.handle(12)
 		}
 		return ""
 	}
@@ -286,7 +301,10 @@ func (m *workspace) handleMouse(event workspaceMouse, width, height int) string 
 			}
 			return m.handle(keyDown)
 		}
-		if row == 1 {
+		if event.button != 0 {
+			return ""
+		}
+		if row == 1 && event.x > left+2 && event.x < left+middle+1 {
 			m.focus = 6
 		} else if row >= 3 {
 			entries := m.filtered()
@@ -299,25 +317,35 @@ func (m *workspace) handleMouse(event workspaceMouse, width, height int) string 
 		return ""
 	}
 	if event.x > left+middle+2 {
-		m.focus = 7
-		if event.button == 64 {
-			return m.handle(keyUp)
-		}
-		if event.button == 65 {
+		if event.button == 64 || event.button == 65 {
+			m.focus = 7
+			if event.button == 64 {
+				return m.handle(keyUp)
+			}
 			return m.handle(keyDown)
 		}
-		if m.tab == 4 && row >= 3 && !m.running {
-			index := m.detailOffset + row - 3
-			if index < len(m.history) {
-				m.historyIndex = index
-				return "history"
-			}
+		if event.button != 0 {
+			return ""
 		}
 		if row == 1 {
-			if event.x-left-middle-2 <= 3 {
+			x := event.x - left - middle - 2
+			switch {
+			case x >= 2 && x <= 4:
+				m.focus = 7
 				return m.handle(keyLeft)
+			case x >= right-3 && x <= right-1:
+				m.focus = 7
+				return m.handle(keyRight)
 			}
-			return m.handle(keyRight)
+		} else if row >= 3 {
+			index := m.detailOffset + row - 3
+			if m.tab == 4 && !m.running && index < len(m.history) {
+				m.focus, m.historyIndex = 7, index
+				return "history"
+			}
+			if index < len(m.detailLines()) {
+				m.focus = 7
+			}
 		}
 	}
 	return ""
