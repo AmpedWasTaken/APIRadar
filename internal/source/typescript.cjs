@@ -52,8 +52,19 @@ function kind(node) {
 
 function objectFields(node, location, output, prefix = "", depth = 0) {
   if (depth > 8 || output.length >= 256) return;
-  const props = properties(node);
-  if (!props) return;
+  if (!node || !ts.isObjectLiteralExpression(node)) return;
+  // Known explicit names remain useful even when an object also has a
+  // spread or a computed property. Never guess the unknown names.
+  const props = new Map();
+  for (const prop of node.properties) {
+    if (ts.isPropertyAssignment(prop)) {
+      const name = propertyName(prop.name);
+      if (name) props.set(name, prop.initializer);
+    } else if (ts.isShorthandPropertyAssignment(prop)) {
+      props.set(prop.name.text, undefined);
+    }
+    if (props.size >= 256) break;
+  }
   for (const [name, value] of props) {
     if (output.length >= 256) break;
     const key = prefix ? prefix + "." + name : name;
