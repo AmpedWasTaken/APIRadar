@@ -2,6 +2,7 @@ package crawl
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"mime"
@@ -17,14 +18,15 @@ import (
 )
 
 type Config struct {
-	URL        string
-	Authorized bool
-	Workers    int
-	MaxPages   int
-	MaxDepth   int
-	Proxy      string
-	Progress   func(Progress)
-	Compiler   string
+	URL          string
+	Authorized   bool
+	DiscoverBase bool
+	Workers      int
+	MaxPages     int
+	MaxDepth     int
+	Proxy        string
+	Progress     func(Progress)
+	Compiler     string
 }
 
 type Result struct {
@@ -147,6 +149,12 @@ func Scan(ctx context.Context, c Config) (Result, error) {
 			for _, e := range p.endpoints {
 				dst.Add(e)
 			}
+			// Check the conventional API root only for an explicitly authorized origin-root scan.
+			// This shares the normal queue, request budget, depth and stop conditions.
+			if c.DiscoverBase && root.Path == "/" && batch[i].depth == 0 && p.analyzed {
+				base := root.ResolveReference(&url.URL{Path: "/api"})
+				p.links = append([]*url.URL{base}, p.links...)
+			}
 			for _, u := range p.links {
 				if seen[u.String()] {
 					out.Coverage.Duplicates++
@@ -240,6 +248,12 @@ func fetch(ctx context.Context, client *http.Client, root, u *url.URL, collectSc
 		p.stopReason = "access_denied"
 		return p
 	}
+	if resp.StatusCode == http.StatusMovedPermanently || resp.StatusCode == http.StatusFound || resp.StatusCode == http.StatusSeeOther || resp.StatusCode == http.StatusTemporaryRedirect || resp.StatusCode == http.StatusPermanentRedirect {
+		if next, err := resp.Location(); err == nil && valid(next) && sameOrigin(root, next) && next.RawQuery == "" && !next.ForceQuery {
+			p.links = append(p.links, clean(next))
+		}
+		return p
+	}
 	if resp.StatusCode >= 500 {
 		p.failed = true
 		return p
@@ -259,7 +273,7 @@ func fetch(ctx context.Context, client *http.Client, root, u *url.URL, collectSc
 	if scriptResourceMediaType(kind, u.Path) {
 		kind = "application/javascript"
 	}
-	if kind == "application/json" || strings.HasSuffix(kind, "+json") {
+	if (kind == "application/json" || strings.HasSuffix(kind, "+json")) && resp.StatusCode >= 200 && resp.StatusCode < 300 && json.Valid(data) {
 		e := inventory.Endpoint{Origin: origin(u), Method: "GET", Path: u.EscapedPath(), Evidence: []string{"http"}, StatusCodes: []int{resp.StatusCode}, MediaTypes: []string{kind}, ResponseFields: importer.JSONFields(data)}
 		p.endpoints = append(p.endpoints, e)
 		if resp.StatusCode >= 200 && resp.StatusCode < 300 {

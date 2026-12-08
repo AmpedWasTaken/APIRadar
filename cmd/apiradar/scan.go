@@ -24,6 +24,7 @@ func scanCommand(args []string, out, stderr io.Writer) error {
 
 	target := flags.String("url", "", "Authorized HTTP(S) starting URL")
 	authorized := flags.Bool("authorized", false, "Confirm permission to crawl")
+	discoverBase := flags.Bool("discover-base", true, "Check the conventional /api root on authorized origin-root scans")
 	workers := flags.Int("workers", 4, "Concurrent requests (1-8)")
 	pages := flags.Int("max-pages", 100, "Maximum requests (1-500)")
 	depth := flags.Int("depth", 3, "Link depth (0-5)")
@@ -76,14 +77,15 @@ func scanCommand(args []string, out, stderr io.Writer) error {
 	}
 
 	result, err := crawl.Scan(ctx, crawl.Config{
-		URL:        *target,
-		Authorized: *authorized,
-		Workers:    *workers,
-		MaxPages:   *pages,
-		MaxDepth:   *depth,
-		Proxy:      *proxy,
-		Progress:   progress,
-		Compiler:   selected,
+		URL:          *target,
+		Authorized:   *authorized,
+		DiscoverBase: *discoverBase,
+		Workers:      *workers,
+		MaxPages:     *pages,
+		MaxDepth:     *depth,
+		Proxy:        *proxy,
+		Progress:     progress,
+		Compiler:     selected,
 	})
 	if err != nil {
 		return err
