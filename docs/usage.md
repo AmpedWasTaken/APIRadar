@@ -45,3 +45,9 @@ Official bundled release binaries enable AST analysis automatically. For a light
 ## Parameter evidence
 
 HAR imports retain parameter names from URL query strings, structured form fields, bounded URL-encoded form bodies and JSON bodies. Raw values are not exported. The TypeScript AST parser recognizes explicit object keys and shorthand property names in request body, query and header objects; unresolved spreads and computed keys are not guessed. Source-derived fields remain references, not proof that the server accepts them.
+
+## Local lab fallback and offline wordlist comparison
+
+For an authorized scan starting at a direct literal loopback origin (for example `http://127.0.0.1:3000/`), the bundled SecLists vocabulary is automatically checked only after ordinary discovery and AST analysis finish cleanly with zero inventory entries. The fallback uses the same request and depth budgets, stops after the first observed valid JSON match, and follows newly collected resource links through the normal crawler. A negative control suppresses generic JSON catch-all responses. Disable this local-only fallback with `--lab-fallback=false`. It does not run for remote hosts, DNS names, proxies or non-root starting paths. All requests remain subject to normal cancellation and rate-limit/access-denial stops. This is not exhaustive discovery.
+
+`apiradar wordlists api.json` compares a saved inventory offline. Use `--kind parameter --list params.txt` for a custom parameter dictionary. Reports include exact case-sensitive overlap and a SHA-256 dictionary fingerprint. The bundled snapshot is attributed under MIT in `internal/wordlist/data/`.

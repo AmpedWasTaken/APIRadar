@@ -58,6 +58,7 @@ Classify collected routes, recognize nested resources and group related endpoint
 | `inspect --file <file>` | View endpoints |
 | `explore --file <file>` | Browse results interactively |
 | `stats --file <file>` | View totals |
+| `wordlists --file <file>` | Offline comparison with SecLists or local vocabulary |
 | `families --file <file>` | Group resources |
 | `schemas --file <file>` | Group field structures |
 | `diff` / `merge` / `export` | Manage inventories |
