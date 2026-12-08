@@ -1,0 +1,45 @@
+name: Publish APIRadar v0.3.0
+on:
+  push:
+    branches:
+      - release/v0.3.0
+    paths:
+      - '.github/workflows/publish-v0.3.0.yml'
+
+permissions:
+  actions: read
+  contents: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify completed build and publish its archives
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          run_id=48091712720
+          target=6953676007c6d6971cefbbc06c40ed5136a932c3
+          tag=v0.3.0
+          gh run view "$run_id" --json conclusion,headSha,workflowName \
+            --jq 'select(.conclusion == "success" and .headSha == "6953676007c6d6971cefbbc06c40ed5136a932c3" and .workflowName == "Release") | .headSha' \
+            | grep -Fx "$target"
+          gh run download "$run_id" --name apiradar-release --dir dist
+          cd dist
+          sha256sum --check SHA256SUMS
+          for os in linux darwin windows; do
+            for arch in amd64 arm64; do
+              ext=tar.gz
+              if [ "$os" = windows ]; then ext=zip; fi
+              test -s "apiradar-0.3.0-$os-$arch.$ext"
+            done
+          done
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "Release already exists; refusing to overwrite assets."
+            exit 1
+          fi
+          gh release create "$tag" ./*.zip ./*.tar.gz SHA256SUMS \
+            --target "$target" --title "APIRadar v0.3.0" --generate-notes
