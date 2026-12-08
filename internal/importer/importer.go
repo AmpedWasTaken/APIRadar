@@ -84,6 +84,15 @@ func HAR(data []byte, dst *inventory.Inventory) error {
 		for _, p := range r.PostData.Params {
 			add(p.Name, "body", "")
 		}
+		// HAR producers may omit the structured params array for form submissions.
+		// Parse bounded raw form data, retaining names only (never values).
+		if safeMediaType(r.PostData.MimeType) == "application/x-www-form-urlencoded" && len(r.PostData.Text) <= 1<<20 {
+			if values, err := url.ParseQuery(r.PostData.Text); err == nil {
+				for _, name := range sortedKeys(values) {
+					add(name, "body", "")
+				}
+			}
+		}
 		if strings.Contains(strings.ToLower(r.PostData.MimeType), "json") {
 			if value, ok := decodeJSON(r.PostData.Text); ok {
 				for _, field := range collectFields(value, "body", "har") {

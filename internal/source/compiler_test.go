@@ -119,3 +119,34 @@ func TestTypeScriptCrossFileTypes(t *testing.T) {
 		t.Fatalf("cross-file types not resolved: %+v", results)
 	}
 }
+
+func TestTypeScriptShorthandParameters(t *testing.T) {
+	compiler := os.Getenv("APIRADAR_TS_COMPILER")
+	if compiler == "" {
+		t.Skip("set APIRADAR_TS_COMPILER to a trusted compiler")
+	}
+	results, err := analyzeScripts(compiler, []scriptInput{{File: "client.ts", Source: "import api from 'axios'; const page = 1; const limit = 20; const title = 'privatevalue'; api.get('/items', {params: {page, limit, ...other, [dynamic]: 1}}); api.post('/items', {title, nested: {count: 2}});"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(results) != 1 || len(results[0].Endpoints) != 2 {
+		t.Fatalf("unexpected result: %+v", results)
+	}
+	want := map[string]string{"GET:page": "query", "GET:limit": "query", "POST:title": "body", "POST:nested": "body", "POST:nested.count": "body"}
+	for _, endpoint := range results[0].Endpoints {
+		for _, field := range endpoint.Parameters {
+			key := endpoint.Method + ":" + field.Name
+			if want[key] != field.In || field.Source != "script-source-reference" {
+				t.Fatalf("unexpected field: %+v", field)
+			}
+			delete(want, key)
+		}
+	}
+	if len(want) != 0 {
+		t.Fatalf("missing fields: %+v", want)
+	}
+	raw, err := json.Marshal(results)
+	if err != nil || strings.Contains(string(raw), "privatevalue") {
+		t.Fatal("source values leaked")
+	}
+}

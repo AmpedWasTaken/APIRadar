@@ -41,3 +41,7 @@ The crawler processes new resource links until the queue is empty or a configure
 ## Automatic AST analysis
 
 Official bundled release binaries enable AST analysis automatically. For a lightweight source build, optionally configure `APIRADAR_TS_COMPILER` (see [source analysis](source-analysis.md)) or pass `--ts-compiler` to scan. The same parser processes already downloaded JavaScript resources, up to 128 files and 16 MiB, without executing code or scheduling extra requests. Source-derived routes have no assumed runtime origin. AST failures retain existing inventory records, fall back to lightweight analysis when possible, and mark coverage limited. Scan summaries report downloaded script resources, lightweight analysis counts and whether AST analysis was enabled.
+
+## Parameter evidence
+
+HAR imports retain parameter names from URL query strings, structured form fields, bounded URL-encoded form bodies and JSON bodies. Raw values are not exported. The TypeScript AST parser recognizes explicit object keys and shorthand property names in request body, query and header objects; unresolved spreads and computed keys are not guessed. Source-derived fields remain references, not proof that the server accepts them.
